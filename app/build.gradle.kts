@@ -11,8 +11,8 @@ android {
         applicationId = "com.alami.flagbar"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2-test"
+        versionCode = 3
+        versionName = "0.3-test"
     }
 
     signingConfigs {

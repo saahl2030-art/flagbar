@@ -154,7 +154,7 @@ class MainActivity : Activity() {
 
         // ---------- Fisherman ----------
         root.addView(sectionTitle("🎣 الصياد"))
-        root.addView(text("صياد صغير يسحب الطاقة من البطارية بسنارته. وقت الشحن ترجع الطاقة للبطارية.", 12f, textSub))
+        root.addView(text("صياد صغير يجلس فوق بطارية جوالك ويسحب منها الطاقة بسنارته. وقت الشحن ترجع الطاقة للبطارية.\nحرّكه بالأزرار لين يجلس فوق أيقونة البطارية ويوصل الخيط لطرفها.", 12f, textSub))
         val fishCard = cardBox()
         val previewBox = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -165,19 +165,25 @@ class MainActivity : Activity() {
             }
         }
         fisherPreview = FisherView(this).apply {
-            heightPx = dp(64)
+            heightPx = dp(80)
             animated = true
+            previewBattery = true
         }
         previewBox.addView(fisherPreview)
         fishCard.addView(previewBox)
         fishCard.addView(switchRow("إظهار الصياد", Prefs.fishOn(prefs)) {
             prefs.edit().putBoolean(Prefs.KEY_FISH_ON, it).apply()
         })
+        fishCard.addView(switchRow("يجلس فوق بطارية الجوال", Prefs.fishSit(prefs)) {
+            prefs.edit().putBoolean(Prefs.KEY_FISH_SIT, it).apply()
+            fisherPreview.sitMode = it
+            fisherPreview.heightPx = dp(if (it) 80 else 64)
+        })
         fishCard.addView(switchRow("الحركة", Prefs.fishAnim(prefs)) {
             prefs.edit().putBoolean(Prefs.KEY_FISH_ANIM, it).apply()
             fisherPreview.animated = it
         })
-        fishCard.addView(slider("الحجم", 14, 60, Prefs.fishSize(prefs)) {
+        fishCard.addView(slider("الحجم", 14, 70, Prefs.fishSize(prefs)) {
             prefs.edit().putInt(Prefs.KEY_FISH_SIZE, it).apply()
         })
         fishCard.addView(slider("يمين / يسار", 0, screenWidthDp, Prefs.fishX(prefs)) {
@@ -211,6 +217,8 @@ class MainActivity : Activity() {
         })
 
         fisherPreview.animated = Prefs.fishAnim(prefs)
+        fisherPreview.sitMode = Prefs.fishSit(prefs)
+        fisherPreview.heightPx = dp(if (Prefs.fishSit(prefs)) 80 else 64)
         refreshTargetButtons()
         highlight()
     }

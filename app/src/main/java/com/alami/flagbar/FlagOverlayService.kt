@@ -202,6 +202,7 @@ class FlagOverlayService : AccessibilityService() {
         f.level = level
         f.charging = charging
         f.animated = Prefs.fishAnim(p)
+        f.sitMode = Prefs.fishSit(p)
         place(f, Prefs.fishX(p), Prefs.fishY(p), isNew)
     }
 

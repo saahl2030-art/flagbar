@@ -35,6 +35,14 @@ class FisherView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** true = man sits on top of the phone's real battery icon (no drawn battery). */
+    var sitMode: Boolean = true
+        set(value) { field = value; requestLayout(); invalidate() }
+
+    /** Draw a sample battery under him (only for the in-app preview). */
+    var previewBattery: Boolean = false
+        set(value) { field = value; invalidate() }
+
     private var phase = 0f
     private val ticker = object : Runnable {
         override fun run() {
@@ -76,7 +84,8 @@ class FisherView(context: Context) : View(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension((heightPx * 2.5f).toInt(), heightPx)
+        val ratio = if (sitMode) 1.0f else 2.5f
+        setMeasuredDimension((heightPx * ratio).toInt(), heightPx)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -86,6 +95,12 @@ class FisherView(context: Context) : View(context) {
         canvas.scale(s, s)
 
         val tug = if (animated) sin(phase * 2f * PI.toFloat()) else 0f
+
+        if (sitMode) {
+            drawSitting(canvas, tug)
+            canvas.restore()
+            return
+        }
 
         drawRock(canvas)
         drawMan(canvas, tug)
@@ -124,6 +139,94 @@ class FisherView(context: Context) : View(context) {
         }
 
         canvas.restore()
+    }
+
+    /** Sitting on top of the phone's battery icon. Virtual box 40 x 40, battery top at y = 26. */
+    private fun drawSitting(c: Canvas, tug: Float) {
+        val lean = if (tug > 0) tug * 1.0f else 0f
+
+        if (previewBattery) {
+            p.style = Paint.Style.FILL
+            p.color = Color.parseColor("#34C759")
+            r.set(2.2f, 27.2f, 2.2f + 26.6f * (level / 100f), 36.8f)
+            c.drawRoundRect(r, 1.5f, 1.5f, p)
+            line.color = Color.parseColor("#EEEEEE")
+            line.strokeWidth = 1f
+            r.set(1f, 26f, 30f, 38f)
+            c.drawRoundRect(r, 2.5f, 2.5f, line)
+            p.color = Color.parseColor("#EEEEEE")
+            r.set(30.5f, 29.5f, 32.5f, 34.5f)
+            c.drawRoundRect(r, 0.8f, 0.8f, p)
+        }
+
+        // legs (sitting, knees up)
+        line.color = pants
+        line.strokeWidth = 3.2f
+        path.reset()
+        path.moveTo(8f, 26f)
+        path.lineTo(15f, 23.2f)
+        path.lineTo(18f, 25.8f)
+        c.drawPath(path, line)
+
+        // torso
+        line.color = shirt
+        line.strokeWidth = 5f
+        c.drawLine(8f, 25f, 9.5f - lean, 17f, line)
+
+        // head + eye
+        p.style = Paint.Style.FILL
+        p.color = skin
+        c.drawCircle(10.5f - lean, 12.5f, 3.6f, p)
+        p.color = Color.parseColor("#222222")
+        c.drawCircle(12.3f - lean, 12.5f, 0.5f, p)
+
+        // bucket hat
+        p.color = hat
+        r.set(7.3f - lean, 6.8f, 13.7f - lean, 11f)
+        c.drawRoundRect(r, 1.8f, 1.8f, p)
+        r.set(5.6f - lean, 10f, 15.4f - lean, 12.2f)
+        c.drawOval(r, p)
+
+        // rod
+        line.color = rod
+        line.strokeWidth = 1.1f
+        c.drawLine(13f, 24f, 34f, 4f, line)
+
+        // arm + hand
+        line.color = shirt
+        line.strokeWidth = 2.6f
+        c.drawLine(9.5f - lean, 18f, 16f, 19.5f, line)
+        p.color = skin
+        c.drawCircle(16f, 19.5f, 1.4f, p)
+
+        // line from rod tip down to the battery terminal (right end of the battery)
+        val tipX = 34f; val tipY = 4f
+        val dy = if (tug > 0) tug * 1.2f else 0f
+        val hookX = 34.5f; val hookY = 32f - dy
+        val cX = 37f; val cY = 16f + (1f - tug) * 2f
+        line.color = Color.parseColor("#DDFFFFFF")
+        line.strokeWidth = 0.6f
+        path.reset()
+        path.moveTo(tipX, tipY)
+        path.quadTo(cX, cY, hookX, hookY - 1.2f)
+        c.drawPath(path, line)
+        line.color = Color.parseColor("#B0B0B0")
+        line.strokeWidth = 0.7f
+        r.set(hookX - 1.2f, hookY - 2.4f, hookX + 1.2f, hookY)
+        c.drawArc(r, 270f, 270f, false, line)
+
+        // energy dots: up the line (pulling), down while charging
+        p.style = Paint.Style.FILL
+        for (k in 0 until 3) {
+            val t = (phase + k / 3f) % 1f
+            val u = if (charging) t else 1f - t
+            val x = quad(tipX, cX, hookX, u)
+            val y = quad(tipY, cY, hookY - 1.2f, u)
+            p.color = Color.argb(90, 255, 214, 10)
+            c.drawCircle(x, y, 1.9f, p)
+            p.color = energy
+            c.drawCircle(x, y, 1.0f, p)
+        }
     }
 
     private fun quad(a: Float, b: Float, c: Float, t: Float): Float {

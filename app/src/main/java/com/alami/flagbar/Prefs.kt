@@ -23,6 +23,7 @@ object Prefs {
     const val KEY_FISH_X = "fish_x"
     const val KEY_FISH_Y = "fish_y"
     const val KEY_FISH_ANIM = "fish_anim"
+    const val KEY_FISH_SIT = "fish_sit"     // sit on the phone's real battery
 
     fun get(c: Context): SharedPreferences =
         c.getSharedPreferences(NAME, Context.MODE_PRIVATE)
@@ -38,8 +39,9 @@ object Prefs {
     fun pct(p: SharedPreferences) = p.getBoolean(KEY_PCT, false)
 
     fun fishOn(p: SharedPreferences) = p.getBoolean(KEY_FISH_ON, false)
-    fun fishSize(p: SharedPreferences) = p.getInt(KEY_FISH_SIZE, 22)
+    fun fishSize(p: SharedPreferences) = p.getInt(KEY_FISH_SIZE, 30)
     fun fishX(p: SharedPreferences) = p.getInt(KEY_FISH_X, 200)
     fun fishY(p: SharedPreferences) = p.getInt(KEY_FISH_Y, 2)
     fun fishAnim(p: SharedPreferences) = p.getBoolean(KEY_FISH_ANIM, true)
+    fun fishSit(p: SharedPreferences) = p.getBoolean(KEY_FISH_SIT, true)
 }
