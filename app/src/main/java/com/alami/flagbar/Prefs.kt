@@ -5,18 +5,41 @@ import android.content.SharedPreferences
 
 object Prefs {
     private const val NAME = "flagbar"
-    const val KEY_CODE = "code"
-    const val KEY_SIZE = "size"
-    const val KEY_X = "x"
-    const val KEY_Y = "y"
-    const val KEY_ENABLED = "enabled"
+
+    // ---- Flag element ----
+    const val KEY_ENABLED = "enabled"        // show flag element
+    const val KEY_CODE = "code"              // first flag
+    const val KEY_CODE2 = "code2"            // second flag ("" = none)
+    const val KEY_FAN = "fan"                // fan design id ("" = none, overrides flags)
+    const val KEY_SIZE = "size"              // sp
+    const val KEY_X = "x"                    // dp from left
+    const val KEY_Y = "y"                    // dp from top
+    const val KEY_ALPHA = "alpha"            // 20..100 %
+    const val KEY_PCT = "pct"                // show battery % next to flag
+
+    // ---- Fisherman element ----
+    const val KEY_FISH_ON = "fish_on"
+    const val KEY_FISH_SIZE = "fish_size"    // dp height
+    const val KEY_FISH_X = "fish_x"
+    const val KEY_FISH_Y = "fish_y"
+    const val KEY_FISH_ANIM = "fish_anim"
 
     fun get(c: Context): SharedPreferences =
         c.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
+    fun enabled(p: SharedPreferences) = p.getBoolean(KEY_ENABLED, true)
     fun code(p: SharedPreferences): String = p.getString(KEY_CODE, "AE") ?: "AE"
-    fun size(p: SharedPreferences): Int = p.getInt(KEY_SIZE, 18)      // sp
-    fun x(p: SharedPreferences): Int = p.getInt(KEY_X, 110)           // dp from left
-    fun y(p: SharedPreferences): Int = p.getInt(KEY_Y, 4)             // dp from top
-    fun enabled(p: SharedPreferences): Boolean = p.getBoolean(KEY_ENABLED, true)
+    fun code2(p: SharedPreferences): String = p.getString(KEY_CODE2, "") ?: ""
+    fun fan(p: SharedPreferences): String = p.getString(KEY_FAN, "") ?: ""
+    fun size(p: SharedPreferences) = p.getInt(KEY_SIZE, 16)
+    fun x(p: SharedPreferences) = p.getInt(KEY_X, 110)
+    fun y(p: SharedPreferences) = p.getInt(KEY_Y, 4)
+    fun alpha(p: SharedPreferences) = p.getInt(KEY_ALPHA, 100)
+    fun pct(p: SharedPreferences) = p.getBoolean(KEY_PCT, false)
+
+    fun fishOn(p: SharedPreferences) = p.getBoolean(KEY_FISH_ON, false)
+    fun fishSize(p: SharedPreferences) = p.getInt(KEY_FISH_SIZE, 22)
+    fun fishX(p: SharedPreferences) = p.getInt(KEY_FISH_X, 200)
+    fun fishY(p: SharedPreferences) = p.getInt(KEY_FISH_Y, 2)
+    fun fishAnim(p: SharedPreferences) = p.getBoolean(KEY_FISH_ANIM, true)
 }

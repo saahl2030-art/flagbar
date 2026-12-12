@@ -1,35 +1,89 @@
 package com.alami.flagbar
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.os.BatteryManager
 import android.os.Build
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Draws the chosen flag on top of the status bar using an accessibility overlay.
- * It does not read any screen content.
+ * Draws the chosen stickers (flag element + fisherman element) on top of the status bar
+ * using accessibility overlays. It does not read any screen content.
  */
 class FlagOverlayService : AccessibilityService() {
 
     private var wm: WindowManager? = null
-    private var view: TextView? = null
     private var prefs: SharedPreferences? = null
+
+    // Flag element
+    private var flagBox: LinearLayout? = null
+    private var flagText: TextView? = null
+    private var badge: BadgeView? = null
+    private var pctText: TextView? = null
+
+    // Fisherman element
+    private var fisher: FisherView? = null
+
+    private var level = 80
+    private var charging = false
 
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         render()
+    }
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent == null) return
+            readBattery(intent)
+            updateBatteryViews()
+        }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         prefs = Prefs.get(this).also { it.registerOnSharedPreferenceChangeListener(listener) }
+
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        val sticky = if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(batteryReceiver, filter)
+        }
+        if (sticky != null) readBattery(sticky)
+
         render()
+    }
+
+    private fun readBattery(intent: Intent) {
+        val lvl = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        if (lvl >= 0 && scale > 0) level = lvl * 100 / scale
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+    }
+
+    private fun updateBatteryViews() {
+        pctText?.text = "$level%"
+        fisher?.let {
+            it.level = level
+            it.charging = charging
+        }
     }
 
     private fun baseParams(): WindowManager.LayoutParams {
@@ -51,44 +105,104 @@ class FlagOverlayService : AccessibilityService() {
         return lp
     }
 
-    private fun render() {
+    private fun place(view: View, xDp: Int, yDp: Int, isNew: Boolean) {
         val manager = wm ?: return
-        val p = prefs ?: return
-
-        if (!Prefs.enabled(p)) {
-            removeOverlay()
-            return
-        }
-
-        val density = resources.displayMetrics.density
-        val existing = view
-        val params = (existing?.layoutParams as? WindowManager.LayoutParams) ?: baseParams()
-        params.x = (Prefs.x(p) * density).toInt()
-        params.y = (Prefs.y(p) * density).toInt()
-
-        val tv = existing ?: TextView(this).apply { includeFontPadding = false }
-        tv.text = Flags.emoji(Prefs.code(p))
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, Prefs.size(p).toFloat())
-
+        val d = resources.displayMetrics.density
+        val params = (view.layoutParams as? WindowManager.LayoutParams) ?: baseParams()
+        params.x = (xDp * d).toInt()
+        params.y = (yDp * d).toInt()
         try {
-            if (existing == null) {
-                manager.addView(tv, params)
-                view = tv
-            } else {
-                manager.updateViewLayout(tv, params)
-            }
+            if (isNew) manager.addView(view, params) else manager.updateViewLayout(view, params)
         } catch (e: Exception) {
             Log.e("FlagBar", "overlay failed", e)
         }
     }
 
-    private fun removeOverlay() {
-        val v = view ?: return
+    private fun remove(view: View?) {
+        if (view == null) return
         try {
-            wm?.removeView(v)
+            wm?.removeView(view)
         } catch (e: Exception) {
         }
-        view = null
+    }
+
+    private fun render() {
+        val p = prefs ?: return
+        if (wm == null) return
+        renderFlag(p)
+        renderFisher(p)
+    }
+
+    private fun renderFlag(p: SharedPreferences) {
+        if (!Prefs.enabled(p)) {
+            remove(flagBox)
+            flagBox = null; flagText = null; badge = null; pctText = null
+            return
+        }
+        val d = resources.displayMetrics.density
+        val isNew = flagBox == null
+        val box = flagBox ?: LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        if (isNew) {
+            val t = TextView(this).apply { includeFontPadding = false }
+            val b = BadgeView(this)
+            val pt = TextView(this).apply {
+                includeFontPadding = false
+                setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD
+                setShadowLayer(3f, 0f, 0f, Color.BLACK)
+                setPadding((3 * d).toInt(), 0, 0, 0)
+            }
+            box.addView(t)
+            box.addView(b)
+            box.addView(pt)
+            flagBox = box; flagText = t; badge = b; pctText = pt
+        }
+
+        val sizeSp = Prefs.size(p).toFloat()
+        val fan = Flags.fanById(Prefs.fan(p))
+        val t = flagText!!
+        val b = badge!!
+        val pt = pctText!!
+
+        if (fan != null) {
+            t.visibility = View.GONE
+            b.visibility = View.VISIBLE
+            b.colors = fan.colors
+            b.heightPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp * 0.9f, resources.displayMetrics).toInt()
+        } else {
+            b.visibility = View.GONE
+            t.visibility = View.VISIBLE
+            val c2 = Prefs.code2(p)
+            t.text = Flags.emoji(Prefs.code(p)) + (if (c2.isNotEmpty()) " " + Flags.emoji(c2) else "")
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        }
+
+        pt.visibility = if (Prefs.pct(p)) View.VISIBLE else View.GONE
+        pt.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp * 0.75f)
+        pt.text = "$level%"
+
+        box.alpha = Prefs.alpha(p) / 100f
+        place(box, Prefs.x(p), Prefs.y(p), isNew)
+    }
+
+    private fun renderFisher(p: SharedPreferences) {
+        if (!Prefs.fishOn(p)) {
+            remove(fisher)
+            fisher = null
+            return
+        }
+        val d = resources.displayMetrics.density
+        val isNew = fisher == null
+        val f = fisher ?: FisherView(this).also { fisher = it }
+        f.heightPx = (Prefs.fishSize(p) * d).toInt()
+        f.level = level
+        f.charging = charging
+        f.animated = Prefs.fishAnim(p)
+        place(f, Prefs.fishX(p), Prefs.fishY(p), isNew)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -97,7 +211,14 @@ class FlagOverlayService : AccessibilityService() {
 
     override fun onDestroy() {
         prefs?.unregisterOnSharedPreferenceChangeListener(listener)
-        removeOverlay()
+        try {
+            unregisterReceiver(batteryReceiver)
+        } catch (e: Exception) {
+        }
+        remove(flagBox)
+        remove(fisher)
+        flagBox = null
+        fisher = null
         super.onDestroy()
     }
 }

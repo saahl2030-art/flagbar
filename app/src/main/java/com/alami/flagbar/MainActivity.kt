@@ -4,11 +4,13 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -27,13 +29,22 @@ class MainActivity : Activity() {
     private val bg = Color.parseColor("#0F1115")
     private val card = Color.parseColor("#1A1D24")
     private val accent = Color.parseColor("#00A651")
+    private val gold = Color.parseColor("#E0B100")
     private val textMain = Color.WHITE
     private val textSub = Color.parseColor("#9AA0AA")
 
     private lateinit var prefs: SharedPreferences
     private lateinit var statusText: TextView
     private lateinit var enableButton: Button
-    private val cells = mutableMapOf<String, LinearLayout>()
+    private lateinit var btnFirst: Button
+    private lateinit var btnSecond: Button
+    private lateinit var fisherPreview: FisherView
+
+    private val flagCells = mutableMapOf<String, LinearLayout>()
+    private val fanCells = mutableMapOf<String, LinearLayout>()
+
+    /** 1 = choosing first flag, 2 = choosing second flag */
+    private var target = 1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,11 +58,11 @@ class MainActivity : Activity() {
         }
 
         root.addView(text("علمي", 28f, textMain, bold = true))
-        root.addView(text("اختر علمك وشوفه في أعلى الشاشة بجانب البطارية", 14f, textSub).apply {
+        root.addView(text("زيّن شريط الحالة بعلمك أو بالصياد 🎣", 14f, textSub).apply {
             setPadding(0, dp(4), 0, dp(16))
         })
 
-        // --- Service status card ---
+        // ---------- Service status ----------
         val statusCard = cardBox()
         statusText = text("", 15f, textMain, bold = true)
         enableButton = button("تفعيل الخدمة") { showDisclosure() }
@@ -59,55 +70,69 @@ class MainActivity : Activity() {
         statusCard.addView(enableButton)
         root.addView(statusCard)
 
-        // --- Show/hide switch ---
-        val showCard = cardBox()
-        val sw = Switch(this).apply {
-            text = "إظهار العلم"
-            setTextColor(textMain)
-            textSize = 16f
-            isChecked = Prefs.enabled(prefs)
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean(Prefs.KEY_ENABLED, checked).apply()
-            }
-        }
-        showCard.addView(sw)
-        root.addView(showCard)
+        // ---------- Flag element ----------
+        root.addView(sectionTitle("🏳️ العلم"))
+        val flagCard = cardBox()
+        flagCard.addView(switchRow("إظهار العلم", Prefs.enabled(prefs)) {
+            prefs.edit().putBoolean(Prefs.KEY_ENABLED, it).apply()
+        })
 
-        // --- Flags grid ---
-        root.addView(sectionTitle("اختر العلم"))
-        val grid = GridLayout(this).apply {
-            columnCount = 4
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val targetRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
         }
+        btnFirst = smallButton("العلم الأول") { target = 1; refreshTargetButtons() }
+        btnSecond = smallButton("العلم الثاني") { target = 2; refreshTargetButtons() }
+        val btnNone = smallButton("بدون ثاني") {
+            prefs.edit().putString(Prefs.KEY_CODE2, "").apply()
+            target = 1
+            refreshTargetButtons()
+            highlight()
+        }
+        targetRow.addView(btnFirst, weightLp())
+        targetRow.addView(btnSecond, weightLp())
+        targetRow.addView(btnNone, weightLp())
+        flagCard.addView(targetRow)
+        flagCard.addView(text("الإطار الأخضر = العلم الأول، الذهبي = العلم الثاني", 12f, textSub).apply {
+            setPadding(0, dp(6), 0, 0)
+        })
+        root.addView(flagCard)
+
+        val grid = grid()
         for (flag in Flags.all) {
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(4), dp(10), dp(4), dp(10))
-                isClickable = true
-                setOnClickListener { selectFlag(flag.code) }
-            }
+            val cell = cellBox { selectFlag(flag.code) }
             cell.addView(TextView(this).apply {
                 text = Flags.emoji(flag.code)
                 textSize = 30f
                 gravity = Gravity.CENTER
             })
             cell.addView(text(flag.nameAr, 11f, textSub).apply { gravity = Gravity.CENTER })
-            val lp = GridLayout.LayoutParams(
-                GridLayout.spec(GridLayout.UNDEFINED),
-                GridLayout.spec(GridLayout.UNDEFINED, 1f)
-            ).apply {
-                width = 0
-                setMargins(dp(3), dp(3), dp(3), dp(3))
-            }
-            grid.addView(cell, lp)
-            cells[flag.code] = cell
+            grid.addView(cell, gridLp())
+            flagCells[flag.code] = cell
         }
         root.addView(grid)
-        highlight(Prefs.code(prefs))
 
-        // --- Size & position ---
-        root.addView(sectionTitle("الحجم والمكان"))
+        // ---------- Fan designs ----------
+        root.addView(sectionTitle("⚽ تصاميم المشجعين"))
+        root.addView(text("ألوان الأندية بدون شعارات رسمية. اضغط مرة ثانية للرجوع للأعلام.", 12f, textSub))
+        val fanGrid = grid()
+        for (fan in Flags.fans) {
+            val cell = cellBox { selectFan(fan.id) }
+            cell.addView(BadgeView(this).apply {
+                colors = fan.colors
+                heightPx = dp(26)
+            })
+            cell.addView(text(fan.nameAr, 11f, textSub).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, 0)
+            })
+            fanGrid.addView(cell, gridLp())
+            fanCells[fan.id] = cell
+        }
+        root.addView(fanGrid)
+
+        // ---------- Flag size & position ----------
+        root.addView(sectionTitle("حجم ومكان العلم"))
         val adjustCard = cardBox()
         val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
         adjustCard.addView(slider("الحجم", 10, 40, Prefs.size(prefs)) {
@@ -119,14 +144,57 @@ class MainActivity : Activity() {
         adjustCard.addView(slider("أعلى / أسفل", 0, 60, Prefs.y(prefs)) {
             prefs.edit().putInt(Prefs.KEY_Y, it).apply()
         })
+        adjustCard.addView(slider("الشفافية", 20, 100, Prefs.alpha(prefs)) {
+            prefs.edit().putInt(Prefs.KEY_ALPHA, it).apply()
+        })
+        adjustCard.addView(switchRow("إظهار نسبة البطارية بجانب العلم", Prefs.pct(prefs)) {
+            prefs.edit().putBoolean(Prefs.KEY_PCT, it).apply()
+        })
         root.addView(adjustCard)
 
-        // --- Help ---
-        root.addView(sectionTitle("إذا اختفى العلم أو ما قدرت تفعّل الخدمة"))
+        // ---------- Fisherman ----------
+        root.addView(sectionTitle("🎣 الصياد"))
+        root.addView(text("صياد صغير يسحب الطاقة من البطارية بسنارته. وقت الشحن ترجع الطاقة للبطارية.", 12f, textSub))
+        val fishCard = cardBox()
+        val previewBox = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor("#2A2F3A"))
+            }
+        }
+        fisherPreview = FisherView(this).apply {
+            heightPx = dp(64)
+            animated = true
+        }
+        previewBox.addView(fisherPreview)
+        fishCard.addView(previewBox)
+        fishCard.addView(switchRow("إظهار الصياد", Prefs.fishOn(prefs)) {
+            prefs.edit().putBoolean(Prefs.KEY_FISH_ON, it).apply()
+        })
+        fishCard.addView(switchRow("الحركة", Prefs.fishAnim(prefs)) {
+            prefs.edit().putBoolean(Prefs.KEY_FISH_ANIM, it).apply()
+            fisherPreview.animated = it
+        })
+        fishCard.addView(slider("الحجم", 14, 60, Prefs.fishSize(prefs)) {
+            prefs.edit().putInt(Prefs.KEY_FISH_SIZE, it).apply()
+        })
+        fishCard.addView(slider("يمين / يسار", 0, screenWidthDp, Prefs.fishX(prefs)) {
+            prefs.edit().putInt(Prefs.KEY_FISH_X, it).apply()
+        })
+        fishCard.addView(slider("أعلى / أسفل", 0, 60, Prefs.fishY(prefs)) {
+            prefs.edit().putInt(Prefs.KEY_FISH_Y, it).apply()
+        })
+        root.addView(fishCard)
+
+        // ---------- Help ----------
+        root.addView(sectionTitle("إذا ما قدرت تفعّل الخدمة أو اختفت الملصقات"))
         val helpCard = cardBox()
         helpCard.addView(text(
-            "• أندرويد 13 وأحدث: إذا كانت الخدمة مقفلة، افتح معلومات التطبيق ← النقاط الثلاث ⋮ ← «السماح بالإعدادات المقيدة»، ثم ارجع وفعّل الخدمة.\n" +
-                "• إذا يختفي العلم بعد فترة: استثنِ التطبيق من توفير البطارية.",
+            "١. إذا كانت الخدمة مقفلة: اضغط «فتح معلومات التطبيق» ← اضغط الشريط الأحمر «تم تقييد التطبيق» أو النقاط ⋮ ← «السماح بالإعدادات المقيدة».\n" +
+                "٢. بعدها: إمكانية الوصول ← الخدمات المنزّلة ← علمي ← تفعيل.\n" +
+                "٣. إذا تختفي الملصقات بعد فترة: استثنِ التطبيق من توفير البطارية.",
             13f, textSub
         ))
         helpCard.addView(button("فتح معلومات التطبيق") {
@@ -141,16 +209,31 @@ class MainActivity : Activity() {
             setBackgroundColor(bg)
             addView(root)
         })
+
+        fisherPreview.animated = Prefs.fishAnim(prefs)
+        refreshTargetButtons()
+        highlight()
     }
 
     override fun onResume() {
         super.onResume()
         updateStatus()
+        updatePreviewBattery()
+    }
+
+    private fun updatePreviewBattery() {
+        val i = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
+        val lvl = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        if (lvl >= 0 && scale > 0) fisherPreview.level = lvl * 100 / scale
+        val st = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        fisherPreview.charging = st == BatteryManager.BATTERY_STATUS_CHARGING ||
+            st == BatteryManager.BATTERY_STATUS_FULL
     }
 
     private fun updateStatus() {
         if (isServiceEnabled()) {
-            statusText.text = "✅ الخدمة مفعّلة – العلم ظاهر في الأعلى"
+            statusText.text = "✅ الخدمة مفعّلة"
             enableButton.text = "إعدادات الخدمة"
         } else {
             statusText.text = "⚠️ الخدمة غير مفعّلة"
@@ -172,10 +255,10 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("لماذا نحتاج هذه الصلاحية؟")
             .setMessage(
-                "يستخدم «علمي» خدمة إمكانية الوصول فقط لرسم العلم الذي تختاره فوق شريط الحالة.\n\n" +
+                "يستخدم «علمي» خدمة إمكانية الوصول فقط لرسم الملصقات التي تختارها فوق شريط الحالة.\n\n" +
                     "• لا يقرأ التطبيق محتوى شاشتك.\n" +
                     "• لا يجمع أو يرسل أي بيانات.\n\n" +
-                    "في الصفحة التالية اختر «علمي» ثم فعّله."
+                    "في الصفحة التالية: انزل إلى «الخدمات المنزّلة» ← «علمي» ← فعّله."
             )
             .setPositiveButton("موافق، افتح الإعدادات") { _, _ ->
                 safeStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -185,27 +268,53 @@ class MainActivity : Activity() {
     }
 
     private fun selectFlag(code: String) {
-        prefs.edit().putString(Prefs.KEY_CODE, code).apply()
-        highlight(code)
+        val e = prefs.edit().putString(Prefs.KEY_FAN, "")
+        if (target == 2) e.putString(Prefs.KEY_CODE2, code) else e.putString(Prefs.KEY_CODE, code)
+        e.apply()
+        highlight()
     }
 
-    private fun highlight(code: String) {
-        for ((c, cell) in cells) {
-            cell.background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                if (c == code) {
-                    setColor(Color.parseColor("#163A26"))
-                    setStroke(dp(2), accent)
-                } else {
-                    setColor(card)
-                }
+    private fun selectFan(id: String) {
+        val current = Prefs.fan(prefs)
+        prefs.edit().putString(Prefs.KEY_FAN, if (current == id) "" else id).apply()
+        highlight()
+    }
+
+    private fun refreshTargetButtons() {
+        styleSmall(btnFirst, target == 1)
+        styleSmall(btnSecond, target == 2)
+    }
+
+    private fun highlight() {
+        val fan = Prefs.fan(prefs)
+        val c1 = if (fan.isEmpty()) Prefs.code(prefs) else ""
+        val c2 = if (fan.isEmpty()) Prefs.code2(prefs) else ""
+        for ((c, cell) in flagCells) {
+            val stroke = when (c) {
+                c1 -> accent
+                c2 -> gold
+                else -> null
             }
+            cell.background = cellBg(stroke)
+        }
+        for ((id, cell) in fanCells) {
+            cell.background = cellBg(if (id == fan) accent else null)
         }
     }
 
     // ---------- UI helpers ----------
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun cellBg(stroke: Int?) = GradientDrawable().apply {
+        cornerRadius = dp(12).toFloat()
+        if (stroke != null) {
+            setColor(Color.parseColor("#163A26"))
+            setStroke(dp(2), stroke)
+        } else {
+            setColor(card)
+        }
+    }
 
     private fun text(s: String, size: Float, color: Int, bold: Boolean = false) =
         TextView(this).apply {
@@ -215,8 +324,8 @@ class MainActivity : Activity() {
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
 
-    private fun sectionTitle(s: String) = text(s, 16f, textMain, bold = true).apply {
-        setPadding(0, dp(20), 0, dp(8))
+    private fun sectionTitle(s: String) = text(s, 17f, textMain, bold = true).apply {
+        setPadding(0, dp(22), 0, dp(6))
     }
 
     private fun cardBox() = LinearLayout(this).apply {
@@ -229,6 +338,31 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { setMargins(0, dp(6), 0, dp(6)) }
+    }
+
+    private fun grid() = GridLayout(this).apply {
+        columnCount = 4
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+    }
+
+    private fun gridLp() = GridLayout.LayoutParams(
+        GridLayout.spec(GridLayout.UNDEFINED),
+        GridLayout.spec(GridLayout.UNDEFINED, 1f)
+    ).apply {
+        width = 0
+        setMargins(dp(3), dp(3), dp(3), dp(3))
+    }
+
+    private fun cellBox(onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(dp(4), dp(10), dp(4), dp(10))
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun weightLp() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        setMargins(dp(3), 0, dp(3), 0)
     }
 
     private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
@@ -244,6 +378,32 @@ class MainActivity : Activity() {
         ).apply { setMargins(0, dp(10), 0, 0) }
         setOnClickListener { onClick() }
     }
+
+    private fun smallButton(label: String, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        textSize = 13f
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        styleSmall(this, false)
+        setOnClickListener { onClick() }
+    }
+
+    private fun styleSmall(b: Button, selected: Boolean) {
+        b.background = GradientDrawable().apply {
+            cornerRadius = dp(10).toFloat()
+            setColor(if (selected) accent else Color.parseColor("#2A2F3A"))
+        }
+    }
+
+    private fun switchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+        Switch(this).apply {
+            text = label
+            setTextColor(textMain)
+            textSize = 15f
+            isChecked = checked
+            setPadding(0, dp(8), 0, dp(8))
+            setOnCheckedChangeListener { _, c -> onChange(c) }
+        }
 
     private fun slider(label: String, min: Int, max: Int, value: Int, onChange: (Int) -> Unit): View {
         val box = LinearLayout(this).apply {
@@ -274,14 +434,10 @@ class MainActivity : Activity() {
         try {
             startActivity(intent)
         } catch (e: Exception) {
-            safeStartFallback()
-        }
-    }
-
-    private fun safeStartFallback() {
-        try {
-            startActivity(Intent(Settings.ACTION_SETTINGS))
-        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (e2: Exception) {
+            }
         }
     }
 }
