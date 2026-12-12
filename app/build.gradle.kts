@@ -15,6 +15,16 @@ android {
         versionName = "0.2-test"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // Fixed test key so each new test build installs over the previous one.
+            storeFile = file("test-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
