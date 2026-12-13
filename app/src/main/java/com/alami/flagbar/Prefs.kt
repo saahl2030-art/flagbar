@@ -28,6 +28,7 @@ object Prefs {
 
     // ---- Symbols (generic) ----
     const val KEY_SYMS_ON = "syms_on"         // all symbols incl. the fisherman
+    const val KEY_SINGLE = "syms_single"      // only one symbol at a time
     const val KEY_SYM_TEXT = "sym_text_value"
     fun kOn(id: String) = "sym_${id}_on"
     fun kSize(id: String) = "sym_${id}_size"
@@ -36,6 +37,7 @@ object Prefs {
     fun kAnim(id: String) = "sym_${id}_anim"
 
     fun symsOn(p: SharedPreferences) = p.getBoolean(KEY_SYMS_ON, true)
+    fun single(p: SharedPreferences) = p.getBoolean(KEY_SINGLE, false)
     fun symOn(p: SharedPreferences, id: String) = p.getBoolean(kOn(id), false)
     fun symSize(p: SharedPreferences, id: String) = p.getInt(kSize(id), 24)
     fun symX(p: SharedPreferences, id: String) = p.getInt(kX(id), 160)

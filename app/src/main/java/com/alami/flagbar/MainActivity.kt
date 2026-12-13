@@ -117,10 +117,8 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (ok) {
                     lastPhotoUri = uri
-                    prefs.edit()
-                        .putLong(Prefs.KEY_PHOTO_VER, System.currentTimeMillis())
-                        .putBoolean(Prefs.kOn(Prefs.PHOTO), true)
-                        .apply()
+                    prefs.edit().putLong(Prefs.KEY_PHOTO_VER, System.currentTimeMillis()).apply()
+                    setSymbolOn(Prefs.PHOTO, true)
                     Toast.makeText(this, "صارت صورتك ملصق ✓", Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(this, "ما قدرنا نقرأ الصورة، جرّب صورة ثانية", Toast.LENGTH_SHORT).show()
@@ -466,6 +464,7 @@ class MainActivity : Activity() {
         root.addView(visibilityCard("إظهار الرموز في الشريط", Prefs.symsOn(prefs)) {
             prefs.edit().putBoolean(Prefs.KEY_SYMS_ON, it).apply(); refresh()
         }, blockLp())
+        root.addView(shownCard(), blockLp())
 
         // category chips
         val chipRow = row()
@@ -545,6 +544,111 @@ class MainActivity : Activity() {
         setScreen(root)
     }
 
+    // ---------- which symbols are on the bar ----------
+    private data class Shown(val key: String, val name: String, val makePreview: () -> View)
+
+    private fun shownNow(): List<Shown> {
+        val out = mutableListOf<Shown>()
+        if (Prefs.symOn(prefs, Prefs.PHOTO) && PhotoSticker.file(this).exists()) {
+            val b = PhotoSticker.load(this)
+            out.add(Shown(Prefs.PHOTO, "صورتك") { ImageStickerView(this).apply { full = b; heightPx = dp(32); animated = false } })
+        }
+        if (Prefs.fishOn(prefs)) out.add(Shown("fisher", "الصياد") {
+            FisherView(this).apply { heightPx = dp(32); sitMode = true; previewBattery = true; animated = false; this.level = this@MainActivity.level }
+        })
+        Flags.fanById(Prefs.fan(prefs))?.let { f ->
+            out.add(Shown("fans", f.nameAr) { BadgeView(this).apply { colors = f.colors; heightPx = dp(22) } })
+        }
+        for (sym in Symbols.all) if (Prefs.symOn(prefs, sym.id)) out.add(Shown(sym.id, sym.nameAr) {
+            SymbolView(this).apply {
+                this.sym = sym; heightPx = dp(32); animated = false; demo = true; label = Prefs.symText(prefs)
+                if (sym.id == "falcon") fitWidthPx = dp(48)
+            }
+        })
+        for (st in Catalog.stickers) if (Prefs.symOn(prefs, st.key)) {
+            val b = Catalog.bitmap(this, st.imageUrl)
+            out.add(Shown(st.key, st.nameAr) { ImageStickerView(this).apply { full = b; heightPx = dp(32); animated = false } })
+        }
+        return out
+    }
+
+    /** Turn one symbol on/off. In single mode, turning one on hides all the others. */
+    private fun setSymbolOn(key: String, on: Boolean) {
+        val e = prefs.edit()
+        if (on && Prefs.single(prefs)) {
+            e.putBoolean(Prefs.KEY_FISH_ON, false)
+            e.putString(Prefs.KEY_FAN, "")
+            e.putBoolean(Prefs.kOn(Prefs.PHOTO), false)
+            for (sym in Symbols.all) e.putBoolean(Prefs.kOn(sym.id), false)
+            for (st in Catalog.stickers) e.putBoolean(Prefs.kOn(st.key), false)
+        }
+        when (key) {
+            "fisher" -> e.putBoolean(Prefs.KEY_FISH_ON, on)
+            "fans" -> if (!on) e.putString(Prefs.KEY_FAN, "")
+            else -> e.putBoolean(Prefs.kOn(key), on)
+        }
+        if (on) e.putBoolean(Prefs.KEY_SYMS_ON, true)
+        e.apply()
+    }
+
+    private fun shownCard(): View {
+        val c = cardBox()
+        val list = shownNow()
+        val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(text("الظاهر الآن في الشريط (${list.size})", 15f, ink, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (list.size > 1) head.addView(link("إخفاء الكل") {
+            val e = prefs.edit()
+            e.putBoolean(Prefs.KEY_FISH_ON, false).putString(Prefs.KEY_FAN, "").putBoolean(Prefs.kOn(Prefs.PHOTO), false)
+            for (sym in Symbols.all) e.putBoolean(Prefs.kOn(sym.id), false)
+            for (st in Catalog.stickers) e.putBoolean(Prefs.kOn(st.key), false)
+            e.apply(); refresh()
+        })
+        c.addView(head)
+        if (list.isEmpty()) {
+            c.addView(text("ما فيه رموز ظاهرة. اختر رمز من تحت وفعّله.", 13f, sub).apply { setPadding(0, dp(8), 0, 0) })
+        } else {
+            c.addView(text("اضغط ✕ لإخفاء أي رمز من الشريط.", 12f, sub).apply { setPadding(0, dp(4), 0, dp(8)) })
+            val strip = row()
+            for (item in list) {
+                val chipV = row().apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), dp(6), dp(6), dp(6))
+                    background = rounded(chip, 14)
+                }
+                val pv = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER
+                    background = rounded(dark, 10)
+                    setPadding(dp(4), dp(2), dp(4), dp(2))
+                }
+                pv.addView(item.makePreview())
+                chipV.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
+                chipV.addView(text(item.name, 13f, ink, bold = true).apply { setPaddingRelative(dp(8), 0, dp(4), 0); maxLines = 1 })
+                chipV.addView(Button(this).apply {
+                    text = "✕"
+                    textSize = 14f
+                    setTextColor(coralText)
+                    minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+                    background = rounded(Color.WHITE, 12)
+                    contentDescription = "إخفاء ${item.name}"
+                    setOnClickListener { setSymbolOn(item.key, false); refresh() }
+                }, LinearLayout.LayoutParams(dp(36), dp(36)))
+                chipV.isClickable = true
+                chipV.setOnClickListener { symbolTab = item.key; refresh() }
+                strip.addView(chipV, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMarginEnd(dp(8)) })
+            }
+            c.addView(android.widget.HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                addView(strip)
+            })
+        }
+        c.addView(switchRow("رمز واحد فقط في الشريط", Prefs.single(prefs)) {
+            prefs.edit().putBoolean(Prefs.KEY_SINGLE, it).apply()
+        })
+        c.addView(text("لما يكون مفعّل: أي رمز تظهره يخفي اللي قبله تلقائياً.", 12f, sub))
+        return c
+    }
+
     private fun cardLabel(name: String, on: Boolean) = TextView(this).apply {
         text = if (on) "● $name" else name
         textSize = 12f
@@ -559,7 +663,7 @@ class MainActivity : Activity() {
         val s = cardBox()
         s.addView(text("إعدادات ${sym.nameAr}", 15f, ink, bold = true))
         s.addView(visibilityCard("إظهار ${sym.nameAr} في الشريط", Prefs.symOn(prefs, sym.id)) {
-            prefs.edit().putBoolean(Prefs.kOn(sym.id), it).apply(); refresh()
+            setSymbolOn(sym.id, it); refresh()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
         val pv = LinearLayout(this).apply {
@@ -622,7 +726,7 @@ class MainActivity : Activity() {
         val s = cardBox()
         s.addView(text("إعدادات ${st.nameAr}", 15f, ink, bold = true))
         s.addView(visibilityCard("إظهار ${st.nameAr} في الشريط", Prefs.symOn(prefs, st.key)) {
-            prefs.edit().putBoolean(Prefs.kOn(st.key), it).apply(); refresh()
+            setSymbolOn(st.key, it); refresh()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         val pv = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -658,7 +762,7 @@ class MainActivity : Activity() {
         val bmp = PhotoSticker.load(this)
         if (bmp != null) {
             s.addView(visibilityCard("إظهار صورتك في الشريط", Prefs.symOn(prefs, Prefs.PHOTO)) {
-                prefs.edit().putBoolean(Prefs.kOn(Prefs.PHOTO), it).apply(); refresh()
+                setSymbolOn(Prefs.PHOTO, it); refresh()
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
             val pv = LinearLayout(this).apply {
                 gravity = Gravity.CENTER
@@ -720,7 +824,7 @@ class MainActivity : Activity() {
         head.addView(text("إعدادات الصياد", 15f, ink, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         s.addView(head)
         s.addView(visibilityCard("إظهار الصياد في الشريط", Prefs.fishOn(prefs)) {
-            prefs.edit().putBoolean(Prefs.KEY_FISH_ON, it).apply(); refresh()
+            setSymbolOn("fisher", it); refresh()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
         val pv = LinearLayout(this).apply {
@@ -756,7 +860,9 @@ class MainActivity : Activity() {
         val grid = grid(3)
         for (fan in Flags.fans) {
             val cell = cellBox {
-                prefs.edit().putString(Prefs.KEY_FAN, if (Prefs.fan(prefs) == fan.id) "" else fan.id).apply(); refresh()
+                val turningOn = Prefs.fan(prefs) != fan.id
+                if (turningOn) setSymbolOn("fans", true)
+                prefs.edit().putString(Prefs.KEY_FAN, if (turningOn) fan.id else "").apply(); refresh()
             }
             cell.background = if (fan.id == current) stroked(mintBg, mint) else rounded(chip, 16)
             cell.addView(BadgeView(this).apply { colors = fan.colors; heightPx = dp(26) })
