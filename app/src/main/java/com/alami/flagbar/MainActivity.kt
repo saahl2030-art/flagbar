@@ -68,6 +68,8 @@ class MainActivity : Activity() {
     private var query = ""
     private var symbolTab = "fisher"  // fisher | fans | symbol id
     private var symbolCat = "all"
+    private var lastPhotoUri: Uri? = null
+    private val PICK_PHOTO = 77
 
     private var level = 80
     private var charging = false
@@ -92,7 +94,53 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         readBattery()
+        Catalog.ensureLoaded(this)
         refresh()
+        Catalog.refresh(this) { ok ->
+            if (ok) {
+                prefs.edit().putLong(Prefs.KEY_CATALOG_VER, System.currentTimeMillis()).apply()
+                if (screen == 2) refresh()
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_PHOTO || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        Toast.makeText(this, "جاري تجهيز صورتك…", Toast.LENGTH_SHORT).show()
+        val shape = Prefs.photoShape(prefs)
+        Thread {
+            val ok = try { PhotoSticker.make(this, uri, shape) } catch (e: Exception) { false }
+            runOnUiThread {
+                if (ok) {
+                    lastPhotoUri = uri
+                    prefs.edit()
+                        .putLong(Prefs.KEY_PHOTO_VER, System.currentTimeMillis())
+                        .putBoolean(Prefs.kOn(Prefs.PHOTO), true)
+                        .apply()
+                    Toast.makeText(this, "صارت صورتك ملصق ✓", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "ما قدرنا نقرأ الصورة، جرّب صورة ثانية", Toast.LENGTH_SHORT).show()
+                }
+                refresh()
+            }
+        }.start()
+    }
+
+    private fun pickPhoto() {
+        val i = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent.createChooser(i, "اختر صورة"), PICK_PHOTO)
+        } catch (e: Exception) {
+            Toast.makeText(this, "ما لقينا تطبيق للصور", Toast.LENGTH_SHORT).show()
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -187,7 +235,9 @@ class MainActivity : Activity() {
         if (Prefs.fishOn(prefs)) active.add("الصياد")
         if (fan != null && Prefs.enabled(prefs)) active.add(fan.nameAr)
         for (sym in Symbols.all) if (Prefs.symOn(prefs, sym.id)) active.add(sym.nameAr)
-        root.addView(sectionCard(symTile, "الرموز والأشكال", "${Symbols.all.size + 2} رمز · مع البطارية، حركات اليد، مناسبات، حيوانات",
+        for (st in Catalog.stickers) if (Prefs.symOn(prefs, st.key)) active.add(st.nameAr)
+        if (Prefs.symOn(prefs, Prefs.PHOTO) && PhotoSticker.file(this).exists()) active.add("صورتك")
+        root.addView(sectionCard(symTile, "الرموز والأشكال", "${Symbols.all.size + Catalog.stickers.size + 3} رمز · صورتك، مميزة، مناسبات، حيوانات",
             if (!Prefs.symsOn(prefs)) "الرموز مخفية" else if (active.isEmpty()) "لا شيء ظاهر" else "ظاهر الآن: " + active.take(3).joinToString("، ") + (if (active.size > 3) " +${active.size - 3}" else ""),
             Prefs.symsOn(prefs), { prefs.edit().putBoolean(Prefs.KEY_SYMS_ON, it).apply(); refresh() }) { showSymbols() }, blockLp())
 
@@ -432,6 +482,17 @@ class MainActivity : Activity() {
         }, blockLp())
 
         val grid = grid(3)
+        if (symbolCat == "all" || symbolCat == "special") {
+            val ph = symbolCard(symbolTab == "photo") { symbolTab = "photo"; refresh() }
+            val bmp = PhotoSticker.load(this)
+            if (bmp != null) {
+                ph.addView(ImageStickerView(this).apply { full = bmp; heightPx = dp(44); animated = false })
+            } else {
+                ph.addView(text("📷", 30f, ink).apply { gravity = Gravity.CENTER })
+            }
+            ph.addView(cardLabel("صورتك", Prefs.symOn(prefs, Prefs.PHOTO)))
+            grid.addView(ph, gridLp())
+        }
         if (symbolCat == "all" || symbolCat == "battery") {
             val fish = symbolCard(symbolTab == "fisher") { symbolTab = "fisher"; refresh() }
             fish.addView(FisherView(this).apply { heightPx = dp(44); sitMode = true; previewBattery = true; animated = false; this.level = this@MainActivity.level })
@@ -448,18 +509,29 @@ class MainActivity : Activity() {
             if (symbolCat != "all" && sym.category != symbolCat) continue
             val card = symbolCard(symbolTab == sym.id) { symbolTab = sym.id; refresh() }
             card.addView(SymbolView(this).apply {
-                this.sym = sym; heightPx = dp(44); animated = false
+                this.sym = sym; heightPx = dp(44); animated = false; demo = true
                 this.level = this@MainActivity.level; label = Prefs.symText(prefs)
                 if (sym.widthRatio > 1.2f || sym.id == "text") heightPx = dp(30)
+                if (sym.id == "falcon") { heightPx = dp(40); fitWidthPx = dp(70) }
             })
             card.addView(cardLabel(sym.nameAr, Prefs.symOn(prefs, sym.id)))
             grid.addView(card, gridLp())
         }
+        for (st in Catalog.stickers) {
+            if (symbolCat != "all" && st.category != symbolCat) continue
+            val bmp = Catalog.bitmap(this, st.imageUrl) ?: continue
+            val card = symbolCard(symbolTab == st.key) { symbolTab = st.key; refresh() }
+            card.addView(ImageStickerView(this).apply { full = bmp; heightPx = dp(44); animated = false })
+            card.addView(cardLabel(st.nameAr, Prefs.symOn(prefs, st.key)))
+            grid.addView(card, gridLp())
+        }
         root.addView(grid, blockLp())
 
-        val settings = when (symbolTab) {
-            "fisher" -> fisherSettings()
-            "fans" -> fanSettings()
+        val settings = when {
+            symbolTab == "fisher" -> fisherSettings()
+            symbolTab == "fans" -> fanSettings()
+            symbolTab == "photo" -> photoSettings()
+            symbolTab.startsWith("c_") -> Catalog.stickers.firstOrNull { it.key == symbolTab }?.let { catalogSettings(it) } ?: fisherSettings()
             else -> Symbols.byId(symbolTab)?.let { symbolSettings(it) } ?: fisherSettings()
         }
         root.addView(settings, blockLp())
@@ -489,13 +561,17 @@ class MainActivity : Activity() {
             background = rounded(dark, 14)
         }
         val preview = SymbolView(this).apply {
-            this.sym = sym; heightPx = dp(64); label = Prefs.symText(prefs)
+            this.sym = sym; heightPx = dp(64); label = Prefs.symText(prefs); demo = true
+            if (sym.id == "falcon") fitWidthPx = dp(280)
             animated = Prefs.symAnim(prefs, sym.id); this.level = this@MainActivity.level; this.charging = this@MainActivity.charging
         }
         pv.addView(preview)
         s.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
-        val hintText = when (sym.category) {
-            "battery" -> "يتغيّر شكله حسب شحن بطاريتك، ووقت الشحن."
+        val hintText = when {
+            sym.id == "owl_cam" -> "حرّك البومة لين تصير العين الذهبية حول كاميرا الجوال الأمامية، فتصير الكاميرا بؤبؤ عينها."
+            sym.id == "falcon" -> "الصقر يطير من طرف الشريط للطرف الثاني كل بضع ثواني. اضبط ارتفاعه وحجمه."
+            sym.id == "party100" -> "يظهر الاحتفال تلقائياً لما يوصل شحن جوالك 100%، ويختفي بعدها."
+            sym.category == "battery" -> "يتغيّر شكله حسب شحن بطاريتك، ووقت الشحن."
             else -> "حرّكه بالأزرار للمكان اللي يعجبك في الشريط."
         }
         s.addView(text(hintText, 12f, sub).apply { setPadding(0, dp(8), 0, 0) })
@@ -528,8 +604,106 @@ class MainActivity : Activity() {
         })
         val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
         s.addView(slider("الحجم", 14, 70, Prefs.symSize(prefs, sym.id)) { prefs.edit().putInt(Prefs.kSize(sym.id), it).apply() })
-        s.addView(slider("يمين / يسار", 0, screenWidthDp, Prefs.symX(prefs, sym.id)) { prefs.edit().putInt(Prefs.kX(sym.id), it).apply() })
+        if (sym.id != "falcon") {
+            s.addView(slider("يمين / يسار", 0, screenWidthDp, Prefs.symX(prefs, sym.id)) { prefs.edit().putInt(Prefs.kX(sym.id), it).apply() })
+        }
         s.addView(slider("أعلى / أسفل", 0, 60, Prefs.symY(prefs, sym.id)) { prefs.edit().putInt(Prefs.kY(sym.id), it).apply() })
+        return s
+    }
+
+    private fun catalogSettings(st: CatSticker): View {
+        val s = cardBox()
+        s.addView(text("إعدادات ${st.nameAr}", 15f, ink, bold = true))
+        s.addView(visibilityCard("إظهار ${st.nameAr} في الشريط", Prefs.symOn(prefs, st.key)) {
+            prefs.edit().putBoolean(Prefs.kOn(st.key), it).apply(); refresh()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        val pv = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(12))
+            background = rounded(dark, 14)
+        }
+        val preview = ImageStickerView(this).apply {
+            full = Catalog.bitmap(this@MainActivity, st.imageUrl)
+            low = Catalog.bitmap(this@MainActivity, st.imageLow)
+            mid = Catalog.bitmap(this@MainActivity, st.imageMid)
+            motion = st.animation; heightPx = dp(72); this.level = this@MainActivity.level
+            animated = Prefs.symAnim(prefs, st.key)
+        }
+        pv.addView(preview)
+        s.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        if (st.imageLow != null || st.imageMid != null) {
+            s.addView(text("يتغيّر شكله حسب شحن بطاريتك.", 12f, sub).apply { setPadding(0, dp(8), 0, 0) })
+        }
+        s.addView(switchRow("الحركة", Prefs.symAnim(prefs, st.key)) {
+            prefs.edit().putBoolean(Prefs.kAnim(st.key), it).apply(); preview.animated = it
+        })
+        val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+        s.addView(slider("الحجم", 14, 70, Prefs.symSizeD(prefs, st.key, st.defaultSize)) { prefs.edit().putInt(Prefs.kSize(st.key), it).apply() })
+        s.addView(slider("يمين / يسار", 0, screenWidthDp, Prefs.symX(prefs, st.key)) { prefs.edit().putInt(Prefs.kX(st.key), it).apply() })
+        s.addView(slider("أعلى / أسفل", 0, 60, Prefs.symY(prefs, st.key)) { prefs.edit().putInt(Prefs.kY(st.key), it).apply() })
+        return s
+    }
+
+    private fun photoSettings(): View {
+        val s = cardBox()
+        s.addView(text("صورتك كملصق", 15f, ink, bold = true))
+        s.addView(text("اختر أي صورة من جوالك، ونحوّلها لملصق بإطار أبيض. الصورة تبقى على جوالك فقط.", 12f, sub).apply { setPadding(0, dp(4), 0, 0) })
+        val bmp = PhotoSticker.load(this)
+        if (bmp != null) {
+            s.addView(visibilityCard("إظهار صورتك في الشريط", Prefs.symOn(prefs, Prefs.PHOTO)) {
+                prefs.edit().putBoolean(Prefs.kOn(Prefs.PHOTO), it).apply(); refresh()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+            val pv = LinearLayout(this).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(12), 0, dp(12))
+                background = rounded(dark, 14)
+            }
+            pv.addView(ImageStickerView(this).apply {
+                full = bmp; heightPx = dp(80); motion = Prefs.photoMotion(prefs); animated = motion != "none"
+            })
+            s.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        }
+
+        s.addView(text("الشكل", 14f, label).apply { setPadding(0, dp(12), 0, dp(6)) })
+        val shapes = row()
+        for ((id, name) in listOf("circle" to "دائرة", "heart" to "قلب", "rounded" to "مربع ناعم")) {
+            val sel = Prefs.photoShape(prefs) == id
+            shapes.addView(segButton(name, sel) {
+                prefs.edit().putString(Prefs.KEY_PHOTO_SHAPE, id).apply()
+                val u = lastPhotoUri
+                if (u != null) {
+                    Thread {
+                        val ok = try { PhotoSticker.make(this, u, id) } catch (e: Exception) { false }
+                        runOnUiThread {
+                            if (ok) prefs.edit().putLong(Prefs.KEY_PHOTO_VER, System.currentTimeMillis()).apply()
+                            refresh()
+                        }
+                    }.start()
+                } else refresh()
+            }, weightLp())
+        }
+        s.addView(shapes)
+        if (bmp != null && lastPhotoUri == null) {
+            s.addView(text("لتغيير شكل صورة قديمة، اختر الصورة مرة ثانية بعد ما تحدد الشكل.", 12f, sub).apply { setPadding(0, dp(6), 0, 0) })
+        }
+
+        s.addView(ghostButton(if (bmp == null) "📷 اختر صورة" else "📷 تغيير الصورة") { pickPhoto() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+
+        if (bmp != null) {
+            s.addView(text("الحركة", 14f, label).apply { setPadding(0, dp(12), 0, dp(6)) })
+            val motions = row()
+            for ((id, name) in listOf("none" to "ثابتة", "bob" to "تطفو", "pulse" to "تنبض", "swing" to "تتأرجح")) {
+                motions.addView(segButton(name, Prefs.photoMotion(prefs) == id) {
+                    prefs.edit().putString(Prefs.KEY_PHOTO_MOTION, id).apply(); refresh()
+                }, weightLp())
+            }
+            s.addView(motions)
+            val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+            s.addView(slider("الحجم", 14, 70, Prefs.symSizeD(prefs, Prefs.PHOTO, 28)) { prefs.edit().putInt(Prefs.kSize(Prefs.PHOTO), it).apply() })
+            s.addView(slider("يمين / يسار", 0, screenWidthDp, Prefs.symX(prefs, Prefs.PHOTO)) { prefs.edit().putInt(Prefs.kX(Prefs.PHOTO), it).apply() })
+            s.addView(slider("أعلى / أسفل", 0, 60, Prefs.symY(prefs, Prefs.PHOTO)) { prefs.edit().putInt(Prefs.kY(Prefs.PHOTO), it).apply() })
+        }
         return s
     }
 

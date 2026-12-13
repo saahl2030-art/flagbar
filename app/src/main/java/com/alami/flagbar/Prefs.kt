@@ -41,6 +41,17 @@ object Prefs {
     fun symX(p: SharedPreferences, id: String) = p.getInt(kX(id), 160)
     fun symY(p: SharedPreferences, id: String) = p.getInt(kY(id), 2)
     fun symAnim(p: SharedPreferences, id: String) = p.getBoolean(kAnim(id), true)
+    fun symSizeD(p: SharedPreferences, id: String, def: Int) = p.getInt(kSize(id), def)
+
+    // ---- Personal photo sticker ----
+    const val PHOTO = "photo"
+    const val KEY_PHOTO_SHAPE = "photo_shape"     // circle | heart | rounded
+    const val KEY_PHOTO_MOTION = "photo_motion"   // none | bob | pulse | swing
+    const val KEY_PHOTO_VER = "photo_ver"
+    const val KEY_CATALOG_VER = "catalog_ver"
+    fun photoShape(p: SharedPreferences): String = p.getString(KEY_PHOTO_SHAPE, "circle") ?: "circle"
+    fun photoMotion(p: SharedPreferences): String = p.getString(KEY_PHOTO_MOTION, "none") ?: "none"
+
     fun symText(p: SharedPreferences): String = p.getString(KEY_SYM_TEXT, "Statoo") ?: "Statoo"
 
     fun get(c: Context): SharedPreferences =

@@ -41,6 +41,11 @@ class FlagOverlayService : AccessibilityService() {
     // Other symbols, by id
     private val syms = mutableMapOf<String, SymbolView>()
 
+    // Catalog picture stickers + the user's photo
+    private val pics = mutableMapOf<String, ImageStickerView>()
+    private var photoView: ImageStickerView? = null
+    private var photoVer = -1L
+
     private var level = 80
     private var charging = false
 
@@ -91,6 +96,7 @@ class FlagOverlayService : AccessibilityService() {
             v.level = level
             v.charging = charging
         }
+        for (v in pics.values) v.level = level
     }
 
     private fun baseParams(): WindowManager.LayoutParams {
@@ -139,6 +145,8 @@ class FlagOverlayService : AccessibilityService() {
         renderFlag(p)
         renderFisher(p)
         renderSymbols(p)
+        renderCatalog(p)
+        renderPhoto(p)
     }
 
     private fun renderFlag(p: SharedPreferences) {
@@ -234,8 +242,57 @@ class FlagOverlayService : AccessibilityService() {
             v.level = level
             v.charging = charging
             v.animated = Prefs.symAnim(p, sym.id)
-            place(v, Prefs.symX(p, sym.id), Prefs.symY(p, sym.id), existing == null)
+            val sx = if (sym.id == "falcon") 0 else Prefs.symX(p, sym.id)
+            place(v, sx, Prefs.symY(p, sym.id), existing == null)
         }
+    }
+
+    private fun renderCatalog(p: SharedPreferences) {
+        Catalog.ensureLoaded(this)
+        val d = resources.displayMetrics.density
+        val showAll = Prefs.master(p) && Prefs.symsOn(p)
+        val current = Catalog.stickers
+        val keys = current.map { it.key }.toSet()
+        for (k in pics.keys.toList()) if (k !in keys) { remove(pics[k]); pics.remove(k) }
+        for (st in current) {
+            val want = showAll && Prefs.symOn(p, st.key)
+            val existing = pics[st.key]
+            if (!want) {
+                if (existing != null) { remove(existing); pics.remove(st.key) }
+                continue
+            }
+            val full = Catalog.bitmap(this, st.imageUrl) ?: continue
+            val v = existing ?: ImageStickerView(this).also { pics[st.key] = it }
+            v.full = full
+            v.low = Catalog.bitmap(this, st.imageLow)
+            v.mid = Catalog.bitmap(this, st.imageMid)
+            v.motion = st.animation
+            v.heightPx = (Prefs.symSizeD(p, st.key, st.defaultSize) * d).toInt()
+            v.level = level
+            v.animated = Prefs.symAnim(p, st.key)
+            place(v, Prefs.symX(p, st.key), Prefs.symY(p, st.key), existing == null)
+        }
+    }
+
+    private fun renderPhoto(p: SharedPreferences) {
+        val want = Prefs.master(p) && Prefs.symsOn(p) && Prefs.symOn(p, Prefs.PHOTO)
+        if (!want) {
+            remove(photoView); photoView = null
+            return
+        }
+        val ver = p.getLong(Prefs.KEY_PHOTO_VER, 0L)
+        val existing = photoView
+        val v = existing ?: ImageStickerView(this).also { photoView = it }
+        if (existing == null || ver != photoVer) {
+            v.full = PhotoSticker.load(this)
+            photoVer = ver
+        }
+        if (v.full == null) { remove(photoView); photoView = null; return }
+        val d = resources.displayMetrics.density
+        v.motion = Prefs.photoMotion(p)
+        v.heightPx = (Prefs.symSizeD(p, Prefs.PHOTO, 28) * d).toInt()
+        v.animated = v.motion != "none"
+        place(v, Prefs.symX(p, Prefs.PHOTO), Prefs.symY(p, Prefs.PHOTO), existing == null)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -252,6 +309,10 @@ class FlagOverlayService : AccessibilityService() {
         remove(fisher)
         for (v in syms.values) remove(v)
         syms.clear()
+        for (v in pics.values) remove(v)
+        pics.clear()
+        remove(photoView)
+        photoView = null
         flagBox = null
         fisher = null
         super.onDestroy()
