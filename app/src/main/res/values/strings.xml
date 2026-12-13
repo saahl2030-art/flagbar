@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">علمي</string>
-    <string name="service_name">علمي – عرض العلم في شريط الحالة</string>
-    <string name="service_desc">تستخدم هذه الخدمة فقط لرسم العلم الذي اخترته فوق شريط الحالة. لا تقرأ محتوى الشاشة ولا تجمع أي بيانات.</string>
+    <string name="app_name">Statoo</string>
+    <string name="service_name">Statoo – ملصقات شريط الحالة</string>
+    <string name="service_desc">تستخدم هذه الخدمة فقط لرسم الملصقات التي اخترتها فوق شريط الحالة. لا تقرأ محتوى الشاشة ولا تجمع أي بيانات.</string>
+    <string name="tile_label">Statoo</string>
 </resources>

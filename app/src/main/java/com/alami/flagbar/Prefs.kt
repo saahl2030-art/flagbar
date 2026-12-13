@@ -7,6 +7,7 @@ object Prefs {
     private const val NAME = "flagbar"
 
     // ---- Flag element ----
+    const val KEY_MASTER = "master"          // all stickers on/off (also the quick-settings tile)
     const val KEY_ENABLED = "enabled"        // show flag element
     const val KEY_CODE = "code"              // first flag
     const val KEY_CODE2 = "code2"            // second flag ("" = none)
@@ -28,6 +29,7 @@ object Prefs {
     fun get(c: Context): SharedPreferences =
         c.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
+    fun master(p: SharedPreferences) = p.getBoolean(KEY_MASTER, true)
     fun enabled(p: SharedPreferences) = p.getBoolean(KEY_ENABLED, true)
     fun code(p: SharedPreferences): String = p.getString(KEY_CODE, "AE") ?: "AE"
     fun code2(p: SharedPreferences): String = p.getString(KEY_CODE2, "") ?: ""

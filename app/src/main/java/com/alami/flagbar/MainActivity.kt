@@ -16,7 +16,10 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.Button
+import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -39,6 +42,11 @@ class MainActivity : Activity() {
     private lateinit var btnFirst: Button
     private lateinit var btnSecond: Button
     private lateinit var fisherPreview: FisherView
+    private lateinit var masterButton: Button
+    private lateinit var flagToggle: Button
+    private lateinit var fanToggle: Button
+    private lateinit var flagPanel: LinearLayout
+    private lateinit var fanPanel: LinearLayout
 
     private val flagCells = mutableMapOf<String, LinearLayout>()
     private val fanCells = mutableMapOf<String, LinearLayout>()
@@ -57,8 +65,8 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(24), dp(16), dp(32))
         }
 
-        root.addView(text("علمي", 28f, textMain, bold = true))
-        root.addView(text("زيّن شريط الحالة بعلمك أو بالصياد 🎣", 14f, textSub).apply {
+        root.addView(text("Statoo", 30f, textMain, bold = true))
+        root.addView(text("علّقها على شريطك: أعلام، تصاميم مشجعين، والصياد 🎣", 14f, textSub).apply {
             setPadding(0, dp(4), 0, dp(16))
         })
 
@@ -68,6 +76,14 @@ class MainActivity : Activity() {
         enableButton = button("تفعيل الخدمة") { showDisclosure() }
         statusCard.addView(statusText)
         statusCard.addView(enableButton)
+        masterButton = button("") {
+            prefs.edit().putBoolean(Prefs.KEY_MASTER, !Prefs.master(prefs)).apply()
+            refreshMaster()
+        }
+        statusCard.addView(masterButton)
+        statusCard.addView(text("تقدر بعد تضيف زر Statoo في لوحة الإعدادات السريعة (اسحب الإشعارات ← تعديل ✏️) وتظهر وتخفي الملصقات من أي مكان.", 12f, textSub).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
         root.addView(statusCard)
 
         // ---------- Flag element ----------
@@ -110,7 +126,36 @@ class MainActivity : Activity() {
             grid.addView(cell, gridLp())
             flagCells[flag.code] = cell
         }
-        root.addView(grid)
+        val search = EditText(this).apply {
+            hint = "ابحث عن دولة…"
+            textSize = 14f
+            setTextColor(textMain)
+            setHintTextColor(textSub)
+            isSingleLine = true
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.parseColor("#2A2F3A"))
+            }
+            addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(e: Editable?) { filterFlags(e?.toString() ?: "") }
+                override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+            })
+        }
+        flagPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(8), 0, 0)
+        }
+        flagPanel.addView(search)
+        flagPanel.addView(grid)
+        flagToggle = toggleButton {
+            flagPanel.visibility = if (flagPanel.visibility == View.GONE) View.VISIBLE else View.GONE
+            highlight()
+        }
+        root.addView(flagToggle)
+        root.addView(flagPanel)
 
         // ---------- Fan designs ----------
         root.addView(sectionTitle("⚽ تصاميم المشجعين"))
@@ -129,7 +174,18 @@ class MainActivity : Activity() {
             fanGrid.addView(cell, gridLp())
             fanCells[fan.id] = cell
         }
-        root.addView(fanGrid)
+        fanPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(8), 0, 0)
+        }
+        fanPanel.addView(fanGrid)
+        fanToggle = toggleButton {
+            fanPanel.visibility = if (fanPanel.visibility == View.GONE) View.VISIBLE else View.GONE
+            highlight()
+        }
+        root.addView(fanToggle)
+        root.addView(fanPanel)
 
         // ---------- Flag size & position ----------
         root.addView(sectionTitle("حجم ومكان العلم"))
@@ -199,7 +255,7 @@ class MainActivity : Activity() {
         val helpCard = cardBox()
         helpCard.addView(text(
             "١. إذا كانت الخدمة مقفلة: اضغط «فتح معلومات التطبيق» ← اضغط الشريط الأحمر «تم تقييد التطبيق» أو النقاط ⋮ ← «السماح بالإعدادات المقيدة».\n" +
-                "٢. بعدها: إمكانية الوصول ← الخدمات المنزّلة ← علمي ← تفعيل.\n" +
+                "٢. بعدها: إمكانية الوصول ← الخدمات المنزّلة ← Statoo ← تفعيل.\n" +
                 "٣. إذا تختفي الملصقات بعد فترة: استثنِ التطبيق من توفير البطارية.",
             13f, textSub
         ))
@@ -227,6 +283,24 @@ class MainActivity : Activity() {
         super.onResume()
         updateStatus()
         updatePreviewBattery()
+        refreshMaster()
+    }
+
+    private fun refreshMaster() {
+        val on = Prefs.master(prefs)
+        masterButton.text = if (on) "إخفاء كل الملصقات من الشريط" else "إظهار الملصقات في الشريط"
+        masterButton.background = GradientDrawable().apply {
+            cornerRadius = dp(10).toFloat()
+            setColor(if (on) Color.parseColor("#3A3F4B") else accent)
+        }
+    }
+
+    private fun filterFlags(q: String) {
+        val query = q.trim()
+        for (flag in Flags.all) {
+            val match = query.isEmpty() || flag.nameAr.contains(query) || flag.code.contains(query, ignoreCase = true)
+            flagCells[flag.code]?.visibility = if (match) View.VISIBLE else View.GONE
+        }
     }
 
     private fun updatePreviewBattery() {
@@ -263,10 +337,10 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("لماذا نحتاج هذه الصلاحية؟")
             .setMessage(
-                "يستخدم «علمي» خدمة إمكانية الوصول فقط لرسم الملصقات التي تختارها فوق شريط الحالة.\n\n" +
+                "يستخدم «Statoo» خدمة إمكانية الوصول فقط لرسم الملصقات التي تختارها فوق شريط الحالة.\n\n" +
                     "• لا يقرأ التطبيق محتوى شاشتك.\n" +
                     "• لا يجمع أو يرسل أي بيانات.\n\n" +
-                    "في الصفحة التالية: انزل إلى «الخدمات المنزّلة» ← «علمي» ← فعّله."
+                    "في الصفحة التالية: انزل إلى «الخدمات المنزّلة» ← «Statoo» ← فعّله."
             )
             .setPositiveButton("موافق، افتح الإعدادات") { _, _ ->
                 safeStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -307,6 +381,16 @@ class MainActivity : Activity() {
         }
         for ((id, cell) in fanCells) {
             cell.background = cellBg(if (id == fan) accent else null)
+        }
+        if (::flagToggle.isInitialized) {
+            val arrowF = if (flagPanel.visibility == View.GONE) "▾" else "▴"
+            val chosen = if (fan.isEmpty()) Flags.emoji(Prefs.code(prefs)) + (if (Prefs.code2(prefs).isNotEmpty()) " " + Flags.emoji(Prefs.code2(prefs)) else "") else "—"
+            flagToggle.text = "اختر العلم   $chosen   $arrowF"
+        }
+        if (::fanToggle.isInitialized) {
+            val arrowS = if (fanPanel.visibility == View.GONE) "▾" else "▴"
+            val fanName = Flags.fanById(fan)?.nameAr ?: "بدون"
+            fanToggle.text = "اختر التصميم   ($fanName)   $arrowS"
         }
     }
 
@@ -384,6 +468,22 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { setMargins(0, dp(10), 0, 0) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun toggleButton(onClick: () -> Unit) = Button(this).apply {
+        textSize = 15f
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(card)
+        }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, dp(6), 0, 0) }
         setOnClickListener { onClick() }
     }
 

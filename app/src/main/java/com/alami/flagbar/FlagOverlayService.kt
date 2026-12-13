@@ -134,7 +134,7 @@ class FlagOverlayService : AccessibilityService() {
     }
 
     private fun renderFlag(p: SharedPreferences) {
-        if (!Prefs.enabled(p)) {
+        if (!Prefs.master(p) || !Prefs.enabled(p)) {
             remove(flagBox)
             flagBox = null; flagText = null; badge = null; pctText = null
             return
@@ -190,7 +190,7 @@ class FlagOverlayService : AccessibilityService() {
     }
 
     private fun renderFisher(p: SharedPreferences) {
-        if (!Prefs.fishOn(p)) {
+        if (!Prefs.master(p) || !Prefs.fishOn(p)) {
             remove(fisher)
             fisher = null
             return
