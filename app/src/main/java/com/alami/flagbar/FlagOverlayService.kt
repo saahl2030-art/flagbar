@@ -26,6 +26,11 @@ import android.widget.TextView
  */
 class FlagOverlayService : AccessibilityService() {
 
+    companion object {
+        /** True while the service is actually connected and drawing. */
+        @Volatile var running = false
+    }
+
     private var wm: WindowManager? = null
     private var prefs: SharedPreferences? = null
 
@@ -63,6 +68,7 @@ class FlagOverlayService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        running = true
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         prefs = Prefs.get(this).also { it.registerOnSharedPreferenceChangeListener(listener) }
 
@@ -299,7 +305,13 @@ class FlagOverlayService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        running = false
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
+        running = false
         prefs?.unregisterOnSharedPreferenceChangeListener(listener)
         try {
             unregisterReceiver(batteryReceiver)

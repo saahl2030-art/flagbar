@@ -202,16 +202,23 @@ class MainActivity : Activity() {
 
         // service status
         val enabled = isServiceEnabled()
+        val stalled = enabled && !FlagOverlayService.running
         val status = row().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = rounded(if (enabled) mintBg else warnBg, 14)
         }
         status.addView(View(this).apply { background = rounded(if (enabled) mint else warnText, 5) }, LinearLayout.LayoutParams(dp(10), dp(10)))
-        status.addView(text(if (enabled) "الخدمة مفعّلة" else "الخدمة غير مفعّلة", 14f, if (enabled) mintText else warnText, bold = true).apply {
+        val ok = enabled && !stalled
+        status.background = rounded(if (ok) mintBg else warnBg, 14)
+        status.addView(text(when {
+            stalled -> "الخدمة متوقفة · أطفئها وشغّلها مرة ثانية"
+            enabled -> "الخدمة مفعّلة"
+            else -> "الخدمة غير مفعّلة"
+        }, 14f, if (ok) mintText else warnText, bold = true).apply {
             setPadding(dp(10), 0, dp(10), 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        status.addView(link(if (enabled) "الإعدادات" else "تفعيل الآن") {
+        status.addView(link(if (enabled) (if (stalled) "إعادة التشغيل" else "الإعدادات") else "تفعيل الآن") {
             if (enabled) safeStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) else showDisclosure()
         })
         root.addView(status, blockLp())
