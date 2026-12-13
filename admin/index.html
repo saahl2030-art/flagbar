@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statoo – لوحة التحكم</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{--bg:#F7F8FB;--card:#FFFFFF;--line:#E9ECF2;--ink:#1F2430;--sub:#6B7180;--chip:#EEF1F6;--coral:#FF5A5F;--coralText:#E8505B;--mint:#2BB673;--mintBg:#E8F7EF;--mintText:#1E7A4F;--warnBg:#FFF1E6;--warnText:#B4531F}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;font-size:15px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+  header h1{margin:0;font-size:22px} header h1 span{color:var(--coral)}
+  main{max-width:960px;margin:0 auto;padding:20px;display:flex;flex-direction:column;gap:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+  h2{margin:0 0 12px;font-size:18px}
+  label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--sub)}
+  input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  button{font:inherit;border:0;border-radius:12px;padding:10px 16px;min-height:44px;cursor:pointer;background:var(--chip);color:var(--ink)}
+  button.primary{background:var(--coral);color:#fff;font-weight:600}
+  button.danger{background:#FDECEC;color:#B42318}
+  button:disabled{opacity:.6;cursor:wait}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .muted{color:var(--sub);font-size:13px}
+  .msg{padding:10px 14px;border-radius:12px;font-size:14px;display:none}
+  .msg.ok{display:block;background:var(--mintBg);color:var(--mintText)}
+  .msg.err{display:block;background:var(--warnBg);color:var(--warnText)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{color:var(--sub);font-weight:500;font-size:13px}
+  .thumb{width:44px;height:44px;object-fit:contain;background:#0A0B16;border-radius:10px;padding:4px}
+  .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;background:var(--chip);color:var(--sub)}
+  .pill.on{background:var(--mintBg);color:var(--mintText)}
+  .scroll{overflow-x:auto}
+  .hidden{display:none!important}
+  code{background:var(--chip);padding:2px 6px;border-radius:6px;font-size:13px;direction:ltr;display:inline-block}
+</style>
+</head>
+<body>
+<header>
+  <h1 dir="ltr">Stat<span>oo</span> <small class="muted" dir="rtl">لوحة التحكم</small></h1>
+  <div class="row">
+    <span id="who" class="muted"></span>
+    <button id="logoutBtn" class="hidden">خروج</button>
+  </div>
+</header>
+
+<main>
+  <!-- login -->
+  <section id="loginBox" class="card hidden">
+    <h2>تسجيل الدخول</h2>
+    <div class="grid">
+      <label>البريد الإلكتروني<input id="email" type="email" autocomplete="email" placeholder="name@example.com"></label>
+      <label>كلمة المرور<input id="password" type="password" autocomplete="current-password" minlength="8"></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="loginBtn">دخول</button>
+      <button id="signupBtn">إنشاء حساب</button>
+    </div>
+    <p class="muted">أول مرة: أنشئ حساب، وبعدها نفعّلك كمدير.</p>
+    <div id="loginMsg" class="msg"></div>
+  </section>
+
+  <!-- waiting for admin -->
+  <section id="pendingBox" class="card hidden">
+    <h2>حسابك جاهز، بانتظار التفعيل كمدير</h2>
+    <p class="muted">أرسل هذا الرقم لـ Claude في المحادثة عشان يفعّلك:</p>
+    <code id="myId"></code>
+  </section>
+
+  <!-- admin -->
+  <section id="adminBox" class="hidden" style="display:flex;flex-direction:column;gap:18px">
+    <div class="card">
+      <h2>إضافة ملصق</h2>
+      <div class="grid">
+        <label>اسم الملصق<input id="sName" placeholder="فانوس ذهبي"></label>
+        <label>القسم
+          <select id="sCategory">
+            <option value="seasons">مناسبات</option>
+            <option value="battery">مع البطارية</option>
+            <option value="hands">حركات اليد</option>
+            <option value="animals">حيوانات</option>
+            <option value="text">كتابة</option>
+            <option value="other">أخرى</option>
+          </select>
+        </label>
+        <label>الباقة<select id="sPack"></select></label>
+        <label>الحركة
+          <select id="sAnim">
+            <option value="none">ثابت</option>
+            <option value="bob">يطفو بهدوء</option>
+            <option value="swing">يتأرجح</option>
+            <option value="bounce">ينط</option>
+            <option value="walk">يمشي رايح جاي</option>
+            <option value="pulse">ينبض</option>
+            <option value="float">يرتفع وينزل</option>
+          </select>
+        </label>
+        <label>الحجم الافتراضي<input id="sSize" type="number" min="10" max="80" value="24"></label>
+      </div>
+      <div class="grid" style="margin-top:12px">
+        <label>الصورة الأساسية (PNG شفاف، أقل من 1MB)<input id="sImg" type="file" accept="image/png,image/webp"></label>
+        <label id="lowWrap">صورة البطارية الضعيفة (اختياري)<input id="sImgLow" type="file" accept="image/png,image/webp"></label>
+        <label id="midWrap">صورة البطارية المتوسطة (اختياري)<input id="sImgMid" type="file" accept="image/png,image/webp"></label>
+      </div>
+      <p class="muted">الصورة الأساسية تظهر لما تكون البطارية مليانة. إذا رفعت صور الضعيفة والمتوسطة، يبدّل التطبيق بينها حسب الشحن.</p>
+      <div class="row"><button class="primary" id="addStickerBtn">نشر الملصق</button></div>
+      <div id="stickerMsg" class="msg" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card">
+      <h2>الملصقات</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>الصورة</th><th>الاسم</th><th>القسم</th><th>الباقة</th><th>الحركة</th><th>الحالة</th><th></th></tr></thead>
+          <tbody id="stickerRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>إضافة باقة</h2>
+      <div class="grid">
+        <label>رمز الباقة (إنجليزي بدون مسافات)<input id="pId" placeholder="ramadan2027" dir="ltr"></label>
+        <label>اسم الباقة<input id="pName" placeholder="باقة رمضان"></label>
+        <label>الموسم<input id="pSeason" placeholder="رمضان"></label>
+        <label>النوع
+          <select id="pFree"><option value="true">مجانية</option><option value="false">مدفوعة</option></select>
+        </label>
+        <label>رقم المنتج في Google Play (للمدفوعة)<input id="pProduct" placeholder="pack_ramadan" dir="ltr"></label>
+        <label>تظهر من<input id="pStart" type="date"></label>
+        <label>تختفي في<input id="pEnd" type="date"></label>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="addPackBtn">إضافة الباقة</button></div>
+      <div id="packMsg" class="msg" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card">
+      <h2>الباقات</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>الرمز</th><th>الاسم</th><th>النوع</th><th>الفترة</th><th>الحالة</th><th></th></tr></thead>
+          <tbody id="packRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const SUPABASE_URL = 'https://doykbydxzvbzyvkkblli.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_aS2FMag99DbOZNzMxEr53w_eRPqpksO';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const $ = (id) => document.getElementById(id);
+const CAT = {battery:'مع البطارية',hands:'حركات اليد',seasons:'مناسبات',animals:'حيوانات',text:'كتابة',other:'أخرى'};
+const ANIM = {none:'ثابت',bob:'يطفو',swing:'يتأرجح',bounce:'ينط',walk:'يمشي',pulse:'ينبض',float:'يرتفع وينزل'};
+let packs = [];
+
+function esc(s){ const d=document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; }
+function msg(el, text, ok){ el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err'); }
+function show(id){ ['loginBox','pendingBox','adminBox'].forEach(x => $(x).classList.toggle('hidden', x !== id)); }
+
+async function refreshAuth(){
+  const { data: { session } } = await db.auth.getSession();
+  if (!session){ show('loginBox'); $('who').textContent=''; $('logoutBtn').classList.add('hidden'); return; }
+  $('who').textContent = session.user.email;
+  $('logoutBtn').classList.remove('hidden');
+  const { data: isAdmin } = await db.rpc('is_admin');
+  if (!isAdmin){ $('myId').textContent = session.user.id; show('pendingBox'); return; }
+  show('adminBox');
+  await loadPacks(); await loadStickers();
+}
+
+$('loginBtn').onclick = async () => {
+  const email = $('email').value.trim(), password = $('password').value;
+  if (!email || password.length < 8) return msg($('loginMsg'), 'اكتب البريد وكلمة مرور من 8 أحرف أو أكثر.', false);
+  const { error } = await db.auth.signInWithPassword({ email, password });
+  if (error) return msg($('loginMsg'), 'ما قدرنا ندخل: ' + error.message, false);
+  refreshAuth();
+};
+$('signupBtn').onclick = async () => {
+  const email = $('email').value.trim(), password = $('password').value;
+  if (!email || password.length < 8) return msg($('loginMsg'), 'اكتب البريد وكلمة مرور من 8 أحرف أو أكثر.', false);
+  const { data, error } = await db.auth.signUp({ email, password });
+  if (error) return msg($('loginMsg'), 'ما قدرنا ننشئ الحساب: ' + error.message, false);
+  if (!data.session) return msg($('loginMsg'), 'انشأ الحساب. قول لـ Claude بريدك عشان يؤكده ويفعّلك، وبعدها سجّل دخول.', true);
+  refreshAuth();
+};
+$('logoutBtn').onclick = async () => { await db.auth.signOut(); refreshAuth(); };
+
+async function loadPacks(){
+  const { data, error } = await db.from('packs').select('*').order('sort').order('created_at');
+  if (error) return;
+  packs = data;
+  $('sPack').innerHTML = packs.map(p => `<option value="${esc(p.id)}">${esc(p.name_ar)}</option>`).join('');
+  $('packRows').innerHTML = packs.map(p => `
+    <tr>
+      <td dir="ltr">${esc(p.id)}</td>
+      <td>${esc(p.name_ar)}</td>
+      <td>${p.is_free ? 'مجانية' : 'مدفوعة' + (p.product_id ? ' · <code>'+esc(p.product_id)+'</code>' : '')}</td>
+      <td class="muted">${p.starts_at ? esc(p.starts_at.slice(0,10)) : 'دائماً'}${p.ends_at ? ' ← ' + esc(p.ends_at.slice(0,10)) : ''}</td>
+      <td><span class="pill ${p.active ? 'on' : ''}">${p.active ? 'ظاهرة' : 'مخفية'}</span></td>
+      <td class="row">
+        <button data-pack-toggle="${esc(p.id)}">${p.active ? 'إخفاء' : 'إظهار'}</button>
+        ${p.id === 'general' ? '' : `<button class="danger" data-pack-del="${esc(p.id)}">حذف</button>`}
+      </td>
+    </tr>`).join('');
+}
+
+async function loadStickers(){
+  const { data, error } = await db.from('stickers').select('*').order('sort').order('created_at', { ascending: false });
+  if (error) return;
+  const packName = (id) => (packs.find(p => p.id === id) || {}).name_ar || '—';
+  $('stickerRows').innerHTML = data.map(s => `
+    <tr>
+      <td><img class="thumb" src="${esc(s.image_url)}" alt=""></td>
+      <td>${esc(s.name_ar)}${s.image_low || s.image_mid ? ' <span class="pill">يتفاعل مع البطارية</span>' : ''}</td>
+      <td>${esc(CAT[s.category] || s.category)}</td>
+      <td>${esc(packName(s.pack_id))}</td>
+      <td>${esc(ANIM[s.animation] || s.animation)}</td>
+      <td><span class="pill ${s.active ? 'on' : ''}">${s.active ? 'منشور' : 'مخفي'}</span></td>
+      <td class="row">
+        <button data-st-toggle="${s.id}" data-active="${s.active}">${s.active ? 'إخفاء' : 'نشر'}</button>
+        <button class="danger" data-st-del="${s.id}">حذف</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="7" class="muted">ما فيه ملصقات للحين. أضف أول ملصق من فوق.</td></tr>';
+}
+
+async function upload(file){
+  if (!file) return null;
+  if (file.size > 1048576) throw new Error('الصورة أكبر من 1MB');
+  const ext = file.type === 'image/webp' ? 'webp' : 'png';
+  const path = `${crypto.randomUUID()}.${ext}`;
+  const { error } = await db.storage.from('stickers').upload(path, file, { contentType: file.type, upsert: false });
+  if (error) throw error;
+  return db.storage.from('stickers').getPublicUrl(path).data.publicUrl;
+}
+
+$('addStickerBtn').onclick = async () => {
+  const btn = $('addStickerBtn');
+  const name = $('sName').value.trim();
+  const main = $('sImg').files[0];
+  if (!name) return msg($('stickerMsg'), 'اكتب اسم الملصق.', false);
+  if (!main) return msg($('stickerMsg'), 'اختر الصورة الأساسية.', false);
+  btn.disabled = true; msg($('stickerMsg'), 'جاري الرفع…', true);
+  try {
+    const image_url = await upload(main);
+    const image_low = await upload($('sImgLow').files[0]);
+    const image_mid = await upload($('sImgMid').files[0]);
+    const { error } = await db.from('stickers').insert({
+      name_ar: name, category: $('sCategory').value, pack_id: $('sPack').value || null,
+      animation: $('sAnim').value, default_size: Math.min(80, Math.max(10, parseInt($('sSize').value || '24', 10))),
+      image_url, image_low, image_mid
+    });
+    if (error) throw error;
+    msg($('stickerMsg'), 'انشر الملصق، وبيظهر في التطبيق لما المستخدم يفتحه.', true);
+    $('sName').value = ''; $('sImg').value = ''; $('sImgLow').value = ''; $('sImgMid').value = '';
+    loadStickers();
+  } catch (e) {
+    msg($('stickerMsg'), 'ما انشر: ' + (e.message || e), false);
+  } finally { btn.disabled = false; }
+};
+
+$('addPackBtn').onclick = async () => {
+  const id = $('pId').value.trim().toLowerCase(), name = $('pName').value.trim();
+  if (!/^[a-z0-9_-]{2,40}$/.test(id)) return msg($('packMsg'), 'رمز الباقة: حروف إنجليزية صغيرة وأرقام فقط.', false);
+  if (!name) return msg($('packMsg'), 'اكتب اسم الباقة.', false);
+  const isFree = $('pFree').value === 'true';
+  const product = $('pProduct').value.trim();
+  if (!isFree && !product) return msg($('packMsg'), 'الباقة المدفوعة تحتاج رقم المنتج من Google Play.', false);
+  const { error } = await db.from('packs').insert({
+    id, name_ar: name, season: $('pSeason').value.trim() || null, is_free: isFree,
+    product_id: isFree ? null : product,
+    starts_at: $('pStart').value ? new Date($('pStart').value).toISOString() : null,
+    ends_at: $('pEnd').value ? new Date($('pEnd').value).toISOString() : null,
+    sort: packs.length
+  });
+  if (error) return msg($('packMsg'), 'ما انضافت: ' + error.message, false);
+  msg($('packMsg'), 'انضافت الباقة.', true);
+  ['pId','pName','pSeason','pProduct','pStart','pEnd'].forEach(x => $(x).value = '');
+  loadPacks();
+};
+
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+  if (t.dataset.packToggle){
+    const p = packs.find(x => x.id === t.dataset.packToggle);
+    await db.from('packs').update({ active: !p.active }).eq('id', p.id); loadPacks();
+  } else if (t.dataset.packDel){
+    if (!confirm('حذف الباقة؟ الملصقات اللي فيها تبقى بدون باقة.')) return;
+    await db.from('packs').delete().eq('id', t.dataset.packDel); await loadPacks(); loadStickers();
+  } else if (t.dataset.stToggle){
+    await db.from('stickers').update({ active: t.dataset.active !== 'true' }).eq('id', t.dataset.stToggle); loadStickers();
+  } else if (t.dataset.stDel){
+    if (!confirm('حذف الملصق نهائياً؟')) return;
+    await db.from('stickers').delete().eq('id', t.dataset.stDel); loadStickers();
+  }
+});
+
+db.auth.onAuthStateChange(() => refreshAuth());
+refreshAuth();
+</script>
+</body>
+</html>
