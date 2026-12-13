@@ -175,7 +175,8 @@ class MainActivity : Activity() {
         flagTile.addView(text(Flags.emoji(Prefs.code(prefs)), 26f, ink).apply { gravity = Gravity.CENTER })
         val chosenFlags = flagName(Prefs.code(prefs)) + (if (Prefs.code2(prefs).isNotEmpty()) " + " + flagName(Prefs.code2(prefs)) else "")
         root.addView(sectionCard(flagTile, "الأعلام", "${Flags.all.size} علم · الخليج والعرب والعالم",
-            if (Prefs.enabled(prefs) && fan == null) "المختار: $chosenFlags" else "العلم مخفي") { showFlags() }, blockLp())
+            if (Prefs.enabled(prefs) && fan == null) "المختار: $chosenFlags" else "العلم مخفي",
+            Prefs.enabled(prefs), { prefs.edit().putBoolean(Prefs.KEY_ENABLED, it).apply(); refresh() }) { showFlags() }, blockLp())
 
         val symTile = tile(Color.parseColor("#E6F6EF"))
         symTile.addView(FisherView(this).apply {
@@ -185,7 +186,8 @@ class MainActivity : Activity() {
         if (Prefs.fishOn(prefs)) active.add("الصياد")
         if (fan != null && Prefs.enabled(prefs)) active.add(fan.nameAr)
         root.addView(sectionCard(symTile, "الرموز والأشكال", "الصياد · تصاميم المشجعين · والمزيد قريباً",
-            if (active.isEmpty()) "لا شيء ظاهر" else "ظاهر الآن: " + active.joinToString("، ")) { showSymbols() }, blockLp())
+            if (active.isEmpty()) "لا شيء ظاهر" else "ظاهر الآن: " + active.joinToString("، "),
+            Prefs.fishOn(prefs), { prefs.edit().putBoolean(Prefs.KEY_FISH_ON, it).apply(); refresh() }) { showSymbols() }, blockLp())
 
         // help
         val help = cardBox()
@@ -229,7 +231,7 @@ class MainActivity : Activity() {
         return strip
     }
 
-    private fun sectionCard(tile: View, title: String, subtitle: String, state: String, onClick: () -> Unit): View {
+    private fun sectionCard(tile: View, title: String, subtitle: String, state: String, shown: Boolean? = null, onToggle: ((Boolean) -> Unit)? = null, onClick: () -> Unit): View {
         val c = row().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -243,7 +245,15 @@ class MainActivity : Activity() {
         col.addView(text(subtitle, 13f, sub))
         col.addView(text(state, 13f, coralText, bold = true))
         c.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        c.addView(text("‹", 24f, sub))
+        if (shown != null && onToggle != null) {
+            c.addView(Switch(this).apply {
+                isChecked = shown
+                tint(this)
+                contentDescription = "إظهار $title"
+                setOnCheckedChangeListener { _, v -> onToggle(v) }
+            })
+        }
+        c.addView(text("‹", 24f, sub).apply { setPaddingRelative(dp(8), 0, 0, 0) })
         return c
     }
 
@@ -254,6 +264,9 @@ class MainActivity : Activity() {
         screen = 1
         val root = page()
         root.addView(screenHeader("الأعلام", "اختر علماً أو علمين وتحكّم بمكانهما"))
+        root.addView(visibilityCard("إظهار العلم في الشريط", Prefs.enabled(prefs)) {
+            prefs.edit().putBoolean(Prefs.KEY_ENABLED, it).apply(); refresh()
+        }, blockLp())
 
         // search
         val search = EditText(this).apply {
@@ -303,18 +316,14 @@ class MainActivity : Activity() {
         root.addView(grid, blockLp())
 
         val legend = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        legend.addView(dot(mint)); legend.addView(text("العلم الأول", 12f, sub).apply { setPadding(dp(6), 0, dp(16), 0) })
-        legend.addView(dot(gold)); legend.addView(text("العلم الثاني", 12f, sub).apply { setPadding(dp(6), 0, 0, 0) })
+        legend.addView(dot(mint)); legend.addView(text("العلم الأول", 12f, sub).apply { setPaddingRelative(dp(6), 0, dp(18), 0) })
+        legend.addView(dot(gold)); legend.addView(text("العلم الثاني", 12f, sub).apply { setPaddingRelative(dp(6), 0, 0, 0) })
         root.addView(legend, blockLp())
 
         // settings
         val s = cardBox()
         val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(text("إعدادات العلم", 15f, ink, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val shown = Prefs.enabled(prefs)
-        head.addView(pill(if (shown) "● ظاهر" else "○ مخفي", if (shown) mintBg else chip, if (shown) mintText else sub) {
-            prefs.edit().putBoolean(Prefs.KEY_ENABLED, !Prefs.enabled(prefs)).apply(); refresh()
-        })
         s.addView(head)
 
         val seg = row().apply {
@@ -427,11 +436,10 @@ class MainActivity : Activity() {
         val s = cardBox()
         val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(text("إعدادات الصياد", 15f, ink, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val on = Prefs.fishOn(prefs)
-        head.addView(pill(if (on) "● ظاهر" else "○ مخفي", if (on) mintBg else chip, if (on) mintText else sub) {
-            prefs.edit().putBoolean(Prefs.KEY_FISH_ON, !Prefs.fishOn(prefs)).apply(); refresh()
-        })
         s.addView(head)
+        s.addView(visibilityCard("إظهار الصياد في الشريط", Prefs.fishOn(prefs)) {
+            prefs.edit().putBoolean(Prefs.KEY_FISH_ON, it).apply(); refresh()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
         val pv = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -458,6 +466,9 @@ class MainActivity : Activity() {
     private fun fanSettings(): View {
         val s = cardBox()
         s.addView(text("تصاميم المشجعين", 15f, ink, bold = true))
+        s.addView(visibilityCard("إظهار التصميم في الشريط", Prefs.enabled(prefs)) {
+            prefs.edit().putBoolean(Prefs.KEY_ENABLED, it).apply(); refresh()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         s.addView(text("ألوان الأندية بدون شعارات رسمية. يظهر التصميم مكان العلم، واضغط مرة ثانية للرجوع للعلم.", 12f, sub).apply { setPadding(0, dp(4), 0, dp(10)) })
         val current = Prefs.fan(prefs)
         val grid = grid(3)
@@ -691,6 +702,34 @@ class MainActivity : Activity() {
         background = cardBg(16)
         isClickable = true
         setOnClickListener { onClick() }
+    }
+
+    private fun tint(sw: Switch) {
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        sw.thumbTintList = ColorStateList(states, intArrayOf(Color.WHITE, Color.WHITE))
+        sw.trackTintList = ColorStateList(states, intArrayOf(mint, off))
+    }
+
+    /** A clear on/off row: green when shown, grey when hidden. */
+    private fun visibilityCard(labelText: String, shown: Boolean, onChange: (Boolean) -> Unit): View {
+        val r = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(if (shown) mintBg else chip, 14)
+        }
+        val col = column()
+        col.addView(text(labelText, 15f, ink, bold = true))
+        col.addView(text(if (shown) "ظاهر الآن · اضغط للإخفاء" else "مخفي الآن · اضغط للإظهار", 12f, if (shown) mintText else sub))
+        r.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        r.addView(Switch(this).apply {
+            isChecked = shown
+            tint(this)
+            contentDescription = labelText
+            setOnCheckedChangeListener { _, v -> onChange(v) }
+        })
+        r.isClickable = true
+        r.setOnClickListener { onChange(!shown) }
+        return r
     }
 
     private fun switchRow(labelText: String, checked: Boolean, onChange: (Boolean) -> Unit) = Switch(this).apply {
