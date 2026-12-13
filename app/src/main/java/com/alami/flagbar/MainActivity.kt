@@ -220,6 +220,27 @@ class MainActivity : Activity() {
             if (enabled) safeStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) else showDisclosure()
         })
         root.addView(status, blockLp())
+        if (enabled && !stalled) {
+            val stop = cardBox()
+            stop.addView(text("تبي تفتح تطبيق البنك؟", 15f, ink, bold = true))
+            stop.addView(text("بعض تطبيقات البنوك ما تشتغل والخدمة مفعّلة. أوقفها هنا بضغطة، وبعد ما تخلص رجّعها من «تفعيل الآن».", 12f, sub).apply { setPadding(0, dp(4), 0, dp(10)) })
+            stop.addView(TextView(this).apply {
+                text = "إيقاف الخدمة الآن"
+                textSize = 15f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = rounded(coral, 14)
+                setOnClickListener {
+                    if (FlagOverlayService.stopNow()) {
+                        android.widget.Toast.makeText(this@MainActivity, "تم إيقاف الخدمة · تقدر تفتح البنك الحين", android.widget.Toast.LENGTH_LONG).show()
+                        postDelayed({ refresh() }, 700)
+                    } else safeStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            root.addView(stop, blockLp())
+        }
 
         // sections
         root.addView(sectionTitle("الأقسام"))

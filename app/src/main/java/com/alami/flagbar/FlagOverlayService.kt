@@ -29,6 +29,13 @@ class FlagOverlayService : AccessibilityService() {
     companion object {
         /** True while the service is actually connected and drawing. */
         @Volatile var running = false
+        @Volatile private var instance: FlagOverlayService? = null
+
+        /** Turns the accessibility service fully off (e.g. before opening a bank app). */
+        fun stopNow(): Boolean {
+            val svc = instance ?: return false
+            return try { svc.disableSelf(); true } catch (e: Exception) { false }
+        }
     }
 
     private var wm: WindowManager? = null
@@ -69,6 +76,7 @@ class FlagOverlayService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         running = true
+        instance = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         prefs = Prefs.get(this).also { it.registerOnSharedPreferenceChangeListener(listener) }
 
@@ -307,11 +315,13 @@ class FlagOverlayService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         running = false
+        instance = null
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         running = false
+        instance = null
         prefs?.unregisterOnSharedPreferenceChangeListener(listener)
         try {
             unregisterReceiver(batteryReceiver)
