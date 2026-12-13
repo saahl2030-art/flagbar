@@ -26,6 +26,23 @@ object Prefs {
     const val KEY_FISH_ANIM = "fish_anim"
     const val KEY_FISH_SIT = "fish_sit"     // sit on the phone's real battery
 
+    // ---- Symbols (generic) ----
+    const val KEY_SYMS_ON = "syms_on"         // all symbols incl. the fisherman
+    const val KEY_SYM_TEXT = "sym_text_value"
+    fun kOn(id: String) = "sym_${id}_on"
+    fun kSize(id: String) = "sym_${id}_size"
+    fun kX(id: String) = "sym_${id}_x"
+    fun kY(id: String) = "sym_${id}_y"
+    fun kAnim(id: String) = "sym_${id}_anim"
+
+    fun symsOn(p: SharedPreferences) = p.getBoolean(KEY_SYMS_ON, true)
+    fun symOn(p: SharedPreferences, id: String) = p.getBoolean(kOn(id), false)
+    fun symSize(p: SharedPreferences, id: String) = p.getInt(kSize(id), 24)
+    fun symX(p: SharedPreferences, id: String) = p.getInt(kX(id), 160)
+    fun symY(p: SharedPreferences, id: String) = p.getInt(kY(id), 2)
+    fun symAnim(p: SharedPreferences, id: String) = p.getBoolean(kAnim(id), true)
+    fun symText(p: SharedPreferences): String = p.getString(KEY_SYM_TEXT, "Statoo") ?: "Statoo"
+
     fun get(c: Context): SharedPreferences =
         c.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 

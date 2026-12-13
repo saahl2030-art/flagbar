@@ -66,7 +66,8 @@ class MainActivity : Activity() {
     private var target = 1            // 1 = choosing first flag, 2 = second flag
     private var region = "all"
     private var query = ""
-    private var symbolTab = "fisher"  // fisher | fans
+    private var symbolTab = "fisher"  // fisher | fans | symbol id
+    private var symbolCat = "all"
 
     private var level = 80
     private var charging = false
@@ -185,9 +186,10 @@ class MainActivity : Activity() {
         val active = mutableListOf<String>()
         if (Prefs.fishOn(prefs)) active.add("الصياد")
         if (fan != null && Prefs.enabled(prefs)) active.add(fan.nameAr)
-        root.addView(sectionCard(symTile, "الرموز والأشكال", "الصياد · تصاميم المشجعين · والمزيد قريباً",
-            if (active.isEmpty()) "لا شيء ظاهر" else "ظاهر الآن: " + active.joinToString("، "),
-            Prefs.fishOn(prefs), { prefs.edit().putBoolean(Prefs.KEY_FISH_ON, it).apply(); refresh() }) { showSymbols() }, blockLp())
+        for (sym in Symbols.all) if (Prefs.symOn(prefs, sym.id)) active.add(sym.nameAr)
+        root.addView(sectionCard(symTile, "الرموز والأشكال", "${Symbols.all.size + 2} رمز · مع البطارية، حركات اليد، مناسبات، حيوانات",
+            if (!Prefs.symsOn(prefs)) "الرموز مخفية" else if (active.isEmpty()) "لا شيء ظاهر" else "ظاهر الآن: " + active.take(3).joinToString("، ") + (if (active.size > 3) " +${active.size - 3}" else ""),
+            Prefs.symsOn(prefs), { prefs.edit().putBoolean(Prefs.KEY_SYMS_ON, it).apply(); refresh() }) { showSymbols() }, blockLp())
 
         // help
         val help = cardBox()
@@ -222,7 +224,15 @@ class MainActivity : Activity() {
                 strip.addView(text(Flags.emoji(Prefs.code(prefs)) + (if (c2.isNotEmpty()) " " + Flags.emoji(c2) else ""), 16f, Color.WHITE))
             }
         }
-        if (Prefs.fishOn(prefs)) {
+        if (Prefs.symsOn(prefs)) {
+            for (sym in Symbols.all.filter { Prefs.symOn(prefs, it.id) }.take(3)) {
+                strip.addView(SymbolView(this).apply {
+                    this.sym = sym; heightPx = dp(30); label = Prefs.symText(prefs)
+                    animated = Prefs.symAnim(prefs, sym.id); this.level = this@MainActivity.level; this.charging = this@MainActivity.charging
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
+            }
+        }
+        if (Prefs.symsOn(prefs) && Prefs.fishOn(prefs)) {
             strip.addView(FisherView(this).apply {
                 heightPx = dp(42); sitMode = Prefs.fishSit(prefs); previewBattery = true
                 animated = Prefs.fishAnim(prefs); this.level = this@MainActivity.level; this.charging = this@MainActivity.charging
@@ -395,41 +405,132 @@ class MainActivity : Activity() {
     private fun showSymbols() {
         screen = 2
         val root = page()
-        root.addView(screenHeader("الرموز والأشكال", "اختر رمزاً واضبط حجمه ومكانه"))
+        root.addView(screenHeader("الرموز والأشكال", "اختر رمزاً أو أكثر واضبط كل واحد"))
+        root.addView(visibilityCard("إظهار الرموز في الشريط", Prefs.symsOn(prefs)) {
+            prefs.edit().putBoolean(Prefs.KEY_SYMS_ON, it).apply(); refresh()
+        }, blockLp())
 
-        val grid = grid(2)
-        // fisherman
-        val fish = symbolCard(symbolTab == "fisher") { symbolTab = "fisher"; refresh() }
-        fish.addView(FisherView(this).apply { heightPx = dp(56); sitMode = true; previewBattery = true; animated = false; this.level = this@MainActivity.level }.also { it.setBackgroundColor(Color.TRANSPARENT) })
-        fish.addView(text("الصياد", 13f, ink, bold = true).apply { gravity = Gravity.CENTER })
-        grid.addView(fish, gridLp())
-        // fans
-        val fans = symbolCard(symbolTab == "fans") { symbolTab = "fans"; refresh() }
-        fans.addView(BadgeView(this).apply { colors = Flags.fans[1].colors; heightPx = dp(36) })
-        fans.addView(text("تصاميم المشجعين", 13f, ink, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
-        grid.addView(fans, gridLp())
-        // coming soon
-        for (name in listOf("حركات اليد", "حيوانات")) {
-            val soon = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                minimumHeight = dp(104)
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(18).toFloat()
-                    setColor(Color.TRANSPARENT)
-                    setStroke(dp(2), Color.parseColor("#DCE0E8"), dp(6).toFloat(), dp(4).toFloat())
-                }
-                isClickable = true
-                setOnClickListener { Toast.makeText(this@MainActivity, "قريباً", Toast.LENGTH_SHORT).show() }
-            }
-            soon.addView(text(name, 13f, Color.parseColor("#9AA0AE")).apply { gravity = Gravity.CENTER })
-            soon.addView(text("قريباً", 12f, Color.parseColor("#9AA0AE")).apply { gravity = Gravity.CENTER })
-            grid.addView(soon, gridLp())
+        // category chips
+        val chipRow = row()
+        for ((id, name) in Symbols.categories) {
+            val sel = id == symbolCat
+            chipRow.addView(Button(this).apply {
+                text = name
+                textSize = 13f
+                isAllCaps = false
+                minWidth = 0; minimumWidth = 0
+                setPadding(dp(14), 0, dp(14), 0)
+                background = rounded(if (sel) coral else chip, 19)
+                setTextColor(if (sel) Color.WHITE else sub)
+                setOnClickListener { symbolCat = id; refresh() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply { setMarginEnd(dp(8)) })
+        }
+        root.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            addView(chipRow)
+        }, blockLp())
+
+        val grid = grid(3)
+        if (symbolCat == "all" || symbolCat == "battery") {
+            val fish = symbolCard(symbolTab == "fisher") { symbolTab = "fisher"; refresh() }
+            fish.addView(FisherView(this).apply { heightPx = dp(44); sitMode = true; previewBattery = true; animated = false; this.level = this@MainActivity.level })
+            fish.addView(cardLabel("الصياد", Prefs.fishOn(prefs)))
+            grid.addView(fish, gridLp())
+        }
+        if (symbolCat == "all" || symbolCat == "seasons") {
+            val fans = symbolCard(symbolTab == "fans") { symbolTab = "fans"; refresh() }
+            fans.addView(BadgeView(this).apply { colors = Flags.fans[1].colors; heightPx = dp(30) })
+            fans.addView(cardLabel("المشجعين", Prefs.fan(prefs).isNotEmpty()).apply { setPadding(0, dp(8), 0, 0) })
+            grid.addView(fans, gridLp())
+        }
+        for (sym in Symbols.all) {
+            if (symbolCat != "all" && sym.category != symbolCat) continue
+            val card = symbolCard(symbolTab == sym.id) { symbolTab = sym.id; refresh() }
+            card.addView(SymbolView(this).apply {
+                this.sym = sym; heightPx = dp(44); animated = false
+                this.level = this@MainActivity.level; label = Prefs.symText(prefs)
+                if (sym.widthRatio > 1.2f || sym.id == "text") heightPx = dp(30)
+            })
+            card.addView(cardLabel(sym.nameAr, Prefs.symOn(prefs, sym.id)))
+            grid.addView(card, gridLp())
         }
         root.addView(grid, blockLp())
 
-        if (symbolTab == "fans") root.addView(fanSettings(), blockLp()) else root.addView(fisherSettings(), blockLp())
+        val settings = when (symbolTab) {
+            "fisher" -> fisherSettings()
+            "fans" -> fanSettings()
+            else -> Symbols.byId(symbolTab)?.let { symbolSettings(it) } ?: fisherSettings()
+        }
+        root.addView(settings, blockLp())
         setScreen(root)
+    }
+
+    private fun cardLabel(name: String, on: Boolean) = TextView(this).apply {
+        text = if (on) "● $name" else name
+        textSize = 12f
+        setTextColor(if (on) mintText else ink)
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        maxLines = 1
+        setPadding(0, dp(4), 0, 0)
+    }
+
+    private fun symbolSettings(sym: Sym): View {
+        val s = cardBox()
+        s.addView(text("إعدادات ${sym.nameAr}", 15f, ink, bold = true))
+        s.addView(visibilityCard("إظهار ${sym.nameAr} في الشريط", Prefs.symOn(prefs, sym.id)) {
+            prefs.edit().putBoolean(Prefs.kOn(sym.id), it).apply(); refresh()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+
+        val pv = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(12))
+            background = rounded(dark, 14)
+        }
+        val preview = SymbolView(this).apply {
+            this.sym = sym; heightPx = dp(64); label = Prefs.symText(prefs)
+            animated = Prefs.symAnim(prefs, sym.id); this.level = this@MainActivity.level; this.charging = this@MainActivity.charging
+        }
+        pv.addView(preview)
+        s.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        val hintText = when (sym.category) {
+            "battery" -> "يتغيّر شكله حسب شحن بطاريتك، ووقت الشحن."
+            else -> "حرّكه بالأزرار للمكان اللي يعجبك في الشريط."
+        }
+        s.addView(text(hintText, 12f, sub).apply { setPadding(0, dp(8), 0, 0) })
+
+        if (sym.id == "text") {
+            s.addView(EditText(this).apply {
+                setText(Prefs.symText(prefs))
+                hint = "اكتب كلمة أو اسم"
+                textSize = 15f
+                setTextColor(ink)
+                setHintTextColor(sub)
+                isSingleLine = true
+                filters = arrayOf<android.text.InputFilter>(android.text.InputFilter.LengthFilter(16))
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = cardBg(12)
+                addTextChangedListener(object : TextWatcher {
+                    override fun afterTextChanged(e: Editable?) {
+                        val v = e?.toString()?.ifBlank { "Statoo" } ?: "Statoo"
+                        prefs.edit().putString(Prefs.KEY_SYM_TEXT, v).apply()
+                        preview.label = v
+                    }
+                    override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+                    override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+                })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        }
+
+        s.addView(switchRow("الحركة", Prefs.symAnim(prefs, sym.id)) {
+            prefs.edit().putBoolean(Prefs.kAnim(sym.id), it).apply(); preview.animated = it
+        })
+        val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+        s.addView(slider("الحجم", 14, 70, Prefs.symSize(prefs, sym.id)) { prefs.edit().putInt(Prefs.kSize(sym.id), it).apply() })
+        s.addView(slider("يمين / يسار", 0, screenWidthDp, Prefs.symX(prefs, sym.id)) { prefs.edit().putInt(Prefs.kX(sym.id), it).apply() })
+        s.addView(slider("أعلى / أسفل", 0, 60, Prefs.symY(prefs, sym.id)) { prefs.edit().putInt(Prefs.kY(sym.id), it).apply() })
+        return s
     }
 
     private fun fisherSettings(): View {

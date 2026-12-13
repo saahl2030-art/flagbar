@@ -38,6 +38,9 @@ class FlagOverlayService : AccessibilityService() {
     // Fisherman element
     private var fisher: FisherView? = null
 
+    // Other symbols, by id
+    private val syms = mutableMapOf<String, SymbolView>()
+
     private var level = 80
     private var charging = false
 
@@ -83,6 +86,10 @@ class FlagOverlayService : AccessibilityService() {
         fisher?.let {
             it.level = level
             it.charging = charging
+        }
+        for (v in syms.values) {
+            v.level = level
+            v.charging = charging
         }
     }
 
@@ -131,6 +138,7 @@ class FlagOverlayService : AccessibilityService() {
         if (wm == null) return
         renderFlag(p)
         renderFisher(p)
+        renderSymbols(p)
     }
 
     private fun renderFlag(p: SharedPreferences) {
@@ -190,7 +198,7 @@ class FlagOverlayService : AccessibilityService() {
     }
 
     private fun renderFisher(p: SharedPreferences) {
-        if (!Prefs.master(p) || !Prefs.fishOn(p)) {
+        if (!Prefs.master(p) || !Prefs.symsOn(p) || !Prefs.fishOn(p)) {
             remove(fisher)
             fisher = null
             return
@@ -206,6 +214,30 @@ class FlagOverlayService : AccessibilityService() {
         place(f, Prefs.fishX(p), Prefs.fishY(p), isNew)
     }
 
+    private fun renderSymbols(p: SharedPreferences) {
+        val d = resources.displayMetrics.density
+        val showAll = Prefs.master(p) && Prefs.symsOn(p)
+        for (sym in Symbols.all) {
+            val want = showAll && Prefs.symOn(p, sym.id)
+            val existing = syms[sym.id]
+            if (!want) {
+                if (existing != null) {
+                    remove(existing)
+                    syms.remove(sym.id)
+                }
+                continue
+            }
+            val v = existing ?: SymbolView(this).also { syms[sym.id] = it }
+            v.sym = sym
+            v.label = Prefs.symText(p)
+            v.heightPx = (Prefs.symSize(p, sym.id) * d).toInt()
+            v.level = level
+            v.charging = charging
+            v.animated = Prefs.symAnim(p, sym.id)
+            place(v, Prefs.symX(p, sym.id), Prefs.symY(p, sym.id), existing == null)
+        }
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
 
     override fun onInterrupt() {}
@@ -218,6 +250,8 @@ class FlagOverlayService : AccessibilityService() {
         }
         remove(flagBox)
         remove(fisher)
+        for (v in syms.values) remove(v)
+        syms.clear()
         flagBox = null
         fisher = null
         super.onDestroy()
