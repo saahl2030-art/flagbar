@@ -2,49 +2,49 @@ package com.alami.flagbar
 
 import android.graphics.Color
 
-data class Flag(val code: String, val nameAr: String)
+data class Flag(val code: String, val nameAr: String, val region: String = "world")
 
 /** Fan design: club-style colours only, no official logos. */
 data class Fan(val id: String, val nameAr: String, val colors: List<Int>)
 
 object Flags {
     val all = listOf(
-        Flag("AE", "الإمارات"),
-        Flag("SA", "السعودية"),
-        Flag("QA", "قطر"),
-        Flag("KW", "الكويت"),
-        Flag("BH", "البحرين"),
-        Flag("OM", "عُمان"),
-        Flag("EG", "مصر"),
-        Flag("JO", "الأردن"),
-        Flag("IQ", "العراق"),
-        Flag("SY", "سوريا"),
-        Flag("LB", "لبنان"),
-        Flag("PS", "فلسطين"),
-        Flag("YE", "اليمن"),
-        Flag("SD", "السودان"),
-        Flag("LY", "ليبيا"),
-        Flag("TN", "تونس"),
-        Flag("DZ", "الجزائر"),
-        Flag("MA", "المغرب"),
-        Flag("PK", "باكستان"),
-        Flag("IN", "الهند"),
-        Flag("PH", "الفلبين"),
-        Flag("BD", "بنغلاديش"),
-        Flag("NP", "نيبال"),
-        Flag("LK", "سريلانكا"),
-        Flag("TR", "تركيا"),
-        Flag("GB", "بريطانيا"),
-        Flag("US", "أمريكا"),
-        Flag("FR", "فرنسا"),
-        Flag("DE", "ألمانيا"),
-        Flag("ES", "إسبانيا"),
-        Flag("IT", "إيطاليا"),
-        Flag("PT", "البرتغال"),
-        Flag("BR", "البرازيل"),
-        Flag("AR", "الأرجنتين"),
-        Flag("JP", "اليابان"),
-        Flag("KR", "كوريا")
+        Flag("AE", "الإمارات", "gulf"),
+        Flag("SA", "السعودية", "gulf"),
+        Flag("QA", "قطر", "gulf"),
+        Flag("KW", "الكويت", "gulf"),
+        Flag("BH", "البحرين", "gulf"),
+        Flag("OM", "عُمان", "gulf"),
+        Flag("EG", "مصر", "arab"),
+        Flag("JO", "الأردن", "arab"),
+        Flag("IQ", "العراق", "arab"),
+        Flag("SY", "سوريا", "arab"),
+        Flag("LB", "لبنان", "arab"),
+        Flag("PS", "فلسطين", "arab"),
+        Flag("YE", "اليمن", "arab"),
+        Flag("SD", "السودان", "arab"),
+        Flag("LY", "ليبيا", "arab"),
+        Flag("TN", "تونس", "arab"),
+        Flag("DZ", "الجزائر", "arab"),
+        Flag("MA", "المغرب", "arab"),
+        Flag("PK", "باكستان", "world"),
+        Flag("IN", "الهند", "world"),
+        Flag("PH", "الفلبين", "world"),
+        Flag("BD", "بنغلاديش", "world"),
+        Flag("NP", "نيبال", "world"),
+        Flag("LK", "سريلانكا", "world"),
+        Flag("TR", "تركيا", "world"),
+        Flag("GB", "بريطانيا", "world"),
+        Flag("US", "أمريكا", "world"),
+        Flag("FR", "فرنسا", "world"),
+        Flag("DE", "ألمانيا", "world"),
+        Flag("ES", "إسبانيا", "world"),
+        Flag("IT", "إيطاليا", "world"),
+        Flag("PT", "البرتغال", "world"),
+        Flag("BR", "البرازيل", "world"),
+        Flag("AR", "الأرجنتين", "world"),
+        Flag("JP", "اليابان", "world"),
+        Flag("KR", "كوريا", "world")
     )
 
     val fans = listOf(
