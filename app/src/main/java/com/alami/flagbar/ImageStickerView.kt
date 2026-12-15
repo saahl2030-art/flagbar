@@ -34,6 +34,15 @@ class ImageStickerView(context: Context) : View(context) {
         set(value) { field = value; requestLayout(); invalidate() }
     var level: Int = 80
         set(value) { field = value; invalidate() }
+    /** Optional white frame behind the picture: none | circle | rounded. */
+    var frame: String = "none"
+        set(value) { field = value; requestLayout(); invalidate() }
+    private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.argb(60, 0, 0, 0)
+    }
+    private val inner = RectF()
+
     /** Hologram look: rainbow sheen + moving shine over the picture. */
     var holo: Boolean = false
         set(value) {
@@ -76,6 +85,7 @@ class ImageStickerView(context: Context) : View(context) {
     }
 
     private fun aspect(): Float {
+        if (frame != "none") return 1f
         val b = full ?: return 1f
         return if (b.height > 0) b.width.toFloat() / b.height else 1f
     }
@@ -97,7 +107,7 @@ class ImageStickerView(context: Context) : View(context) {
         val s = if (animated) sin(phase * 2f * PI.toFloat()) else 0f
         val roomy = motion == "bounce" || motion == "float" || motion == "bob"
         val size = if (roomy) h * 0.8f else h
-        val bw = size * (bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
+        val bw = if (frame != "none") size else size * (bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
         var cx = w / 2f
         var top = h - size
         canvas.save()
@@ -114,10 +124,10 @@ class ImageStickerView(context: Context) : View(context) {
         }
         dst.set(cx - bw / 2f, top, cx + bw / 2f, top + size)
         if (!holo) {
-            canvas.drawBitmap(bmp, null, dst, paint)
+            drawPic(canvas, bmp)
         } else {
             val layer = canvas.saveLayer(dst, null)
-            canvas.drawBitmap(bmp, null, dst, paint)
+            drawPic(canvas, bmp)
             // rainbow sheen that slides and shifts hue
             val n = 7
             val cols = IntArray(n) { i ->
@@ -150,5 +160,30 @@ class ImageStickerView(context: Context) : View(context) {
             canvas.restoreToCount(layer)
         }
         canvas.restore()
+    }
+
+    private fun drawPic(canvas: Canvas, bmp: Bitmap) {
+        if (frame == "none") {
+            canvas.drawBitmap(bmp, null, dst, paint)
+            return
+        }
+        val r = dst.width() / 2f
+        edgePaint.strokeWidth = (dst.width() / 40f).coerceAtLeast(1f)
+        if (frame == "circle") {
+            canvas.drawCircle(dst.centerX(), dst.centerY(), r, framePaint)
+            canvas.drawCircle(dst.centerX(), dst.centerY(), r - edgePaint.strokeWidth / 2f, edgePaint)
+        } else {
+            val cr = dst.width() * 0.22f
+            canvas.drawRoundRect(dst, cr, cr, framePaint)
+            canvas.drawRoundRect(dst, cr, cr, edgePaint)
+        }
+        // fit the whole picture inside the frame, keeping its shape
+        val pad = if (frame == "circle") dst.width() * 0.2f else dst.width() * 0.12f
+        val boxW = dst.width() - pad * 2f
+        val ar = bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
+        val w: Float; val h: Float
+        if (ar >= 1f) { w = boxW; h = boxW / ar } else { h = boxW; w = boxW * ar }
+        inner.set(dst.centerX() - w / 2f, dst.centerY() - h / 2f, dst.centerX() + w / 2f, dst.centerY() + h / 2f)
+        canvas.drawBitmap(bmp, null, inner, paint)
     }
 }

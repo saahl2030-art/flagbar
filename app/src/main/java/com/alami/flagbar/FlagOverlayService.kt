@@ -280,10 +280,11 @@ class FlagOverlayService : AccessibilityService() {
             v.full = full
             v.low = Catalog.bitmap(this, st.imageLow)
             v.mid = Catalog.bitmap(this, st.imageMid)
-            v.motion = st.animation
+            v.motion = Prefs.motion(p, st.key, st.animation)
+            v.frame = Prefs.frame(p, st.key)
             v.heightPx = (Prefs.symSizeD(p, st.key, st.defaultSize) * d).toInt()
             v.level = level
-            v.animated = Prefs.symAnim(p, st.key)
+            v.animated = v.motion != "none"
             v.holo = Prefs.holo(p, st.key)
             place(v, Prefs.symX(p, st.key), Prefs.symY(p, st.key), existing == null)
         }

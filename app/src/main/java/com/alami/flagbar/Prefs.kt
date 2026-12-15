@@ -39,6 +39,11 @@ object Prefs {
     fun symsOn(p: SharedPreferences) = p.getBoolean(KEY_SYMS_ON, true)
     fun single(p: SharedPreferences) = p.getBoolean(KEY_SINGLE, false)
     fun kHolo(id: String) = "sym_${id}_holo"
+    fun kMotion(id: String) = "sym_${id}_motion"
+    fun kFrame(id: String) = "sym_${id}_frame"
+    /** User-chosen motion for a picture sticker, falling back to the admin default. */
+    fun motion(p: SharedPreferences, id: String, def: String): String = p.getString(kMotion(id), null) ?: def
+    fun frame(p: SharedPreferences, id: String): String = p.getString(kFrame(id), "none") ?: "none"
     fun holo(p: SharedPreferences, id: String) = p.getBoolean(kHolo(id), false)
     fun symOn(p: SharedPreferences, id: String) = p.getBoolean(kOn(id), false)
     fun symSize(p: SharedPreferences, id: String) = p.getInt(kSize(id), 24)

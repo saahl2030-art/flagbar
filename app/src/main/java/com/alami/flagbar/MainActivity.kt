@@ -588,7 +588,7 @@ class MainActivity : Activity() {
         })
         for (st in Catalog.stickers) if (Prefs.symOn(prefs, st.key)) {
             val b = Catalog.bitmap(this, st.imageUrl)
-            out.add(Shown(st.key, st.nameAr) { ImageStickerView(this).apply { full = b; heightPx = dp(32); animated = false } })
+            out.add(Shown(st.key, st.nameAr) { ImageStickerView(this).apply { full = b; frame = Prefs.frame(prefs, st.key); heightPx = dp(32); animated = false } })
         }
         return out
     }
@@ -782,8 +782,9 @@ class MainActivity : Activity() {
             full = Catalog.bitmap(this@MainActivity, st.imageUrl)
             low = Catalog.bitmap(this@MainActivity, st.imageLow)
             mid = Catalog.bitmap(this@MainActivity, st.imageMid)
-            motion = st.animation; heightPx = dp(72); this.level = this@MainActivity.level
-            animated = Prefs.symAnim(prefs, st.key)
+            motion = Prefs.motion(prefs, st.key, st.animation); heightPx = dp(72); this.level = this@MainActivity.level
+            frame = Prefs.frame(prefs, st.key)
+            animated = motion != "none"
             holo = Prefs.holo(prefs, st.key)
         }
         pv.addView(preview)
@@ -792,9 +793,26 @@ class MainActivity : Activity() {
         if (st.imageLow != null || st.imageMid != null) {
             s.addView(text("يتغيّر شكله حسب شحن بطاريتك.", 12f, sub).apply { setPadding(0, dp(8), 0, 0) })
         }
-        s.addView(switchRow("الحركة", Prefs.symAnim(prefs, st.key)) {
-            prefs.edit().putBoolean(Prefs.kAnim(st.key), it).apply(); preview.animated = it
-        })
+        // motion: same choices as the personal photo, plus bounce and walk
+        s.addView(text("الحركة", 14f, label).apply { setPadding(0, dp(12), 0, dp(6)) })
+        val cur = Prefs.motion(prefs, st.key, st.animation)
+        val motions = listOf("none" to "ثابتة", "bob" to "تطفو", "pulse" to "تنبض", "swing" to "تتأرجح", "bounce" to "تقفز", "walk" to "تمشي")
+        for (part in motions.chunked(3)) {
+            val r = row()
+            for ((id, name) in part) r.addView(segButton(name, cur == id) {
+                prefs.edit().putString(Prefs.kMotion(st.key), id).apply(); refresh()
+            }, weightLp())
+            s.addView(r)
+        }
+        // frame: keeps the whole logo inside a white shape
+        s.addView(text("الإطار", 14f, label).apply { setPadding(0, dp(12), 0, dp(6)) })
+        val fr = row()
+        for ((id, name) in listOf("none" to "بدون", "circle" to "دائرة", "rounded" to "مربع ناعم")) {
+            fr.addView(segButton(name, Prefs.frame(prefs, st.key) == id) {
+                prefs.edit().putString(Prefs.kFrame(st.key), id).apply(); refresh()
+            }, weightLp())
+        }
+        s.addView(fr)
         val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
         s.addView(slider("الحجم", 14, 70, Prefs.symSizeD(prefs, st.key, st.defaultSize)) { prefs.edit().putInt(Prefs.kSize(st.key), it).apply() })
         s.addView(slider("يمين / يسار", 0, screenWidthDp, Prefs.symX(prefs, st.key)) { prefs.edit().putInt(Prefs.kX(st.key), it).apply() })
