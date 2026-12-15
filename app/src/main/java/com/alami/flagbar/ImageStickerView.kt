@@ -3,8 +3,13 @@ package com.alami.flagbar
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.Shader
 import android.view.View
 import kotlin.math.PI
 import kotlin.math.abs
@@ -29,20 +34,32 @@ class ImageStickerView(context: Context) : View(context) {
         set(value) { field = value; requestLayout(); invalidate() }
     var level: Int = 80
         set(value) { field = value; invalidate() }
+    /** Hologram look: rainbow sheen + moving shine over the picture. */
+    var holo: Boolean = false
+        set(value) {
+            field = value
+            removeCallbacks(ticker)
+            if ((animated || value) && isAttachedToWindow) post(ticker)
+            invalidate()
+        }
     var animated: Boolean = true
         set(value) {
             field = value
             removeCallbacks(ticker)
-            if (value && isAttachedToWindow) post(ticker)
+            if ((value || holo) && isAttachedToWindow) post(ticker)
             invalidate()
         }
 
     private var phase = 0f
+    private var holoPhase = 0f
+    private val holoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
+    private val hsv = FloatArray(3)
     private val ticker = object : Runnable {
         override fun run() {
-            phase = (phase + 0.015f) % 1f
+            if (animated) phase = (phase + 0.015f) % 1f
+            if (holo) holoPhase = (holoPhase + 0.008f) % 1f
             invalidate()
-            if (animated) postDelayed(this, 40)
+            if (animated || holo) postDelayed(this, 40)
         }
     }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -50,7 +67,7 @@ class ImageStickerView(context: Context) : View(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (animated) post(ticker)
+        if (animated || holo) post(ticker)
     }
 
     override fun onDetachedFromWindow() {
@@ -96,7 +113,42 @@ class ImageStickerView(context: Context) : View(context) {
             "swing" -> canvas.rotate(s * 9f, w / 2f, 0f)
         }
         dst.set(cx - bw / 2f, top, cx + bw / 2f, top + size)
-        canvas.drawBitmap(bmp, null, dst, paint)
+        if (!holo) {
+            canvas.drawBitmap(bmp, null, dst, paint)
+        } else {
+            val layer = canvas.saveLayer(dst, null)
+            canvas.drawBitmap(bmp, null, dst, paint)
+            // rainbow sheen that slides and shifts hue
+            val n = 7
+            val cols = IntArray(n) { i ->
+                hsv[0] = ((i * 360f / (n - 1)) + holoPhase * 360f) % 360f
+                hsv[1] = 0.55f; hsv[2] = 1f
+                Color.HSVToColor(130, hsv)
+            }
+            val span = dst.width() * 1.6f
+            val off = (sin(holoPhase * 2f * PI.toFloat()) * 0.5f) * dst.width()
+            holoPaint.shader = LinearGradient(dst.left - span / 3f + off, dst.top, dst.left + span + off, dst.bottom,
+                cols, null, Shader.TileMode.MIRROR)
+            canvas.drawRect(dst, holoPaint)
+            // fine diagonal lines like a foil sticker
+            holoPaint.shader = null
+            holoPaint.color = Color.argb(40, 255, 255, 255)
+            holoPaint.strokeWidth = (dst.height() / 40f).coerceAtLeast(1f)
+            var y = dst.top - dst.width()
+            val step = (dst.height() / 9f).coerceAtLeast(3f)
+            while (y < dst.bottom + dst.width()) {
+                canvas.drawLine(dst.left, y, dst.right, y - dst.width() * 0.35f, holoPaint)
+                y += step
+            }
+            // white shine sweeping across
+            val sx = dst.left - dst.width() * 0.4f + (holoPhase * 2f % 1f) * dst.width() * 1.8f
+            val bw = dst.width() * 0.28f
+            holoPaint.shader = LinearGradient(sx - bw, 0f, sx + bw, 0f,
+                intArrayOf(Color.TRANSPARENT, Color.argb(190, 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            canvas.drawRect(dst, holoPaint)
+            holoPaint.shader = null
+            canvas.restoreToCount(layer)
+        }
         canvas.restore()
     }
 }

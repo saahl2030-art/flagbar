@@ -743,6 +743,30 @@ class MainActivity : Activity() {
         return s
     }
 
+    /** Big button that turns a picture sticker into a hologram (and back). */
+    private fun holoButton(key: String, preview: ImageStickerView): View {
+        val b = TextView(this)
+        fun paint() {
+            val on = Prefs.holo(prefs, key)
+            b.text = if (on) "✨ هولوجرام مفعّل · اضغط للإلغاء" else "✨ تحويل إلى هولوجرام"
+            b.setTextColor(if (on) Color.WHITE else ink)
+            b.background = rounded(if (on) Color.parseColor("#7B61FF") else chip, 14)
+        }
+        b.textSize = 15f
+        b.setTypeface(b.typeface, android.graphics.Typeface.BOLD)
+        b.gravity = Gravity.CENTER
+        b.setPadding(dp(12), dp(12), dp(12), dp(12))
+        paint()
+        b.setOnClickListener {
+            val on = !Prefs.holo(prefs, key)
+            prefs.edit().putBoolean(Prefs.kHolo(key), on).apply()
+            preview.holo = on
+            paint()
+        }
+        b.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+        return b
+    }
+
     private fun catalogSettings(st: CatSticker): View {
         val s = cardBox()
         s.addView(text("إعدادات ${st.nameAr}", 15f, ink, bold = true))
@@ -760,9 +784,11 @@ class MainActivity : Activity() {
             mid = Catalog.bitmap(this@MainActivity, st.imageMid)
             motion = st.animation; heightPx = dp(72); this.level = this@MainActivity.level
             animated = Prefs.symAnim(prefs, st.key)
+            holo = Prefs.holo(prefs, st.key)
         }
         pv.addView(preview)
         s.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        s.addView(holoButton(st.key, preview))
         if (st.imageLow != null || st.imageMid != null) {
             s.addView(text("يتغيّر شكله حسب شحن بطاريتك.", 12f, sub).apply { setPadding(0, dp(8), 0, 0) })
         }
@@ -790,10 +816,13 @@ class MainActivity : Activity() {
                 setPadding(0, dp(12), 0, dp(12))
                 background = rounded(dark, 14)
             }
-            pv.addView(ImageStickerView(this).apply {
+            val photoPreview = ImageStickerView(this).apply {
                 full = bmp; heightPx = dp(80); motion = Prefs.photoMotion(prefs); animated = motion != "none"
-            })
+                holo = Prefs.holo(prefs, Prefs.PHOTO)
+            }
+            pv.addView(photoPreview)
             s.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+            s.addView(holoButton(Prefs.PHOTO, photoPreview))
         }
 
         s.addView(text("الشكل", 14f, label).apply { setPadding(0, dp(12), 0, dp(6)) })

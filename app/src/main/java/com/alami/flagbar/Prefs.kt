@@ -38,6 +38,8 @@ object Prefs {
 
     fun symsOn(p: SharedPreferences) = p.getBoolean(KEY_SYMS_ON, true)
     fun single(p: SharedPreferences) = p.getBoolean(KEY_SINGLE, false)
+    fun kHolo(id: String) = "sym_${id}_holo"
+    fun holo(p: SharedPreferences, id: String) = p.getBoolean(kHolo(id), false)
     fun symOn(p: SharedPreferences, id: String) = p.getBoolean(kOn(id), false)
     fun symSize(p: SharedPreferences, id: String) = p.getInt(kSize(id), 24)
     fun symX(p: SharedPreferences, id: String) = p.getInt(kX(id), 160)

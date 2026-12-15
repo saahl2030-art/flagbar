@@ -284,6 +284,7 @@ class FlagOverlayService : AccessibilityService() {
             v.heightPx = (Prefs.symSizeD(p, st.key, st.defaultSize) * d).toInt()
             v.level = level
             v.animated = Prefs.symAnim(p, st.key)
+            v.holo = Prefs.holo(p, st.key)
             place(v, Prefs.symX(p, st.key), Prefs.symY(p, st.key), existing == null)
         }
     }
@@ -306,6 +307,7 @@ class FlagOverlayService : AccessibilityService() {
         v.motion = Prefs.photoMotion(p)
         v.heightPx = (Prefs.symSizeD(p, Prefs.PHOTO, 28) * d).toInt()
         v.animated = v.motion != "none"
+        v.holo = Prefs.holo(p, Prefs.PHOTO)
         place(v, Prefs.symX(p, Prefs.PHOTO), Prefs.symY(p, Prefs.PHOTO), existing == null)
     }
 
